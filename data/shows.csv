@@ -1,0 +1,94 @@
+park,area,name,priority,hour,duration,arrival_buffer
+
+AK,Africa,Festival of the Lion King,1,10:00,30,15
+AK,Africa,Festival of the Lion King,1,11:00,30,15
+AK,Africa,Festival of the Lion King,1,12:00,30,15
+AK,Africa,Festival of the Lion King,1,13:00,30,15
+AK,Africa,Festival of the Lion King,1,14:00,30,15
+AK,Africa,Festival of the Lion King,1,15:00,30,15
+AK,Africa,Festival of the Lion King,1,16:00,30,15
+
+AK,Theater in the Wild,Finding Nemo The Big Blue and Beyond,1,11:00,25,15
+AK,Theater in the Wild,Finding Nemo The Big Blue and Beyond,1,12:00,25,15
+AK,Theater in the Wild,Finding Nemo The Big Blue and Beyond,1,13:00,25,15
+AK,Theater in the Wild,Finding Nemo The Big Blue and Beyond,1,14:30,25,15
+AK,Theater in the Wild,Finding Nemo The Big Blue and Beyond,1,15:30,25,15
+AK,Theater in the Wild,Finding Nemo The Big Blue and Beyond,1,16:30,25,15
+
+AK,Asia,Feathered Friends in Flight,1,10:45,25,15
+AK,Asia,Feathered Friends in Flight,1,11:45,25,15
+AK,Asia,Feathered Friends in Flight,1,13:45,25,15
+AK,Asia,Feathered Friends in Flight,1,14:45,25,15
+AK,Asia,Feathered Friends in Flight,1,15:45,25,15
+
+AK,Africa,Winged Encounters The Kingdom Takes Flight,2,08:15,10,5
+AK,Africa,Winged Encounters The Kingdom Takes Flight,2,09:15,10,5
+AK,Africa,Winged Encounters The Kingdom Takes Flight,2,10:15,10,5
+AK,Africa,Winged Encounters The Kingdom Takes Flight,2,11:15,10,5
+AK,Africa,Winged Encounters The Kingdom Takes Flight,2,12:15,10,5
+
+HS,Echo Lake,Indiana Jones Epic Stunt Spectacular,1,10:45,35,20
+HS,Echo Lake,Indiana Jones Epic Stunt Spectacular,1,12:00,35,20
+HS,Echo Lake,Indiana Jones Epic Stunt Spectacular,1,13:15,35,20
+HS,Echo Lake,Indiana Jones Epic Stunt Spectacular,1,15:15,35,20
+HS,Echo Lake,Indiana Jones Epic Stunt Spectacular,1,16:30,35,20
+
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,09:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,10:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,11:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,12:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,13:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,14:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,15:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,16:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,17:30,30,15
+HS,Echo Lake,For the First Time in Forever Frozen Sing Along Celebration,3,18:30,30,15
+
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,10:00,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,10:35,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,11:10,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,11:45,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,12:20,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,12:55,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,13:30,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,14:05,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,14:40,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,15:15,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,15:50,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,16:25,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,17:00,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,17:35,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,18:10,25,15
+HS,Animation Courtyard,The Little Mermaid A Musical Adventure,1,18:45,25,15
+
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,10:30,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,11:10,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,11:50,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,12:30,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,13:10,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,13:50,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,14:30,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,15:10,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,15:50,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,16:30,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,17:10,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,17:50,25,15
+HS,Sunset Boulevard,Disney Villains Unfairly Ever After,1,18:30,25,15
+
+HS,Sunset Boulevard,Beauty and the Beast Live on Stage,1,11:00,30,20
+HS,Sunset Boulevard,Beauty and the Beast Live on Stage,1,12:00,30,20
+HS,Sunset Boulevard,Beauty and the Beast Live on Stage,1,13:00,30,20
+HS,Sunset Boulevard,Beauty and the Beast Live on Stage,1,14:30,30,20
+HS,Sunset Boulevard,Beauty and the Beast Live on Stage,1,15:30,30,20
+
+HS,Sunset Boulevard,Fantasmic,1,21:30,30,60
+
+HS,Chinese Theater,Wonderful World of Animation,2,21:00,15,30
+
+MK,Parade Route,Festival of Fantasy Parade,1,15:00,30,30
+
+MK,Castle Hub,Happily Ever After,1,20:00,18,45
+
+MK,Cinderella Castle,Frozen Holiday Surprise,1,20:20,10,10
+
+EPCOT,Showcase Lagoon,Luminous The Symphony of Us,1,21:00,20,45

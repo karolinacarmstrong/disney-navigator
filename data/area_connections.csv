@@ -1,0 +1,23 @@
+park,from_area,to_area,walking_minutes
+
+AK,Pandora,Africa,5
+AK,Africa,Asia,7
+AK,Asia,Discovery Island,4
+AK,Discovery Island,Oasis,4
+
+HS,Echo Lake,Galaxys Edge,4
+HS,Galaxys Edge,Toy Story Land,2
+HS,Toy Story Land,Animation Courtyard,5
+HS,Animation Courtyard,Sunset Boulevard,4
+
+MK,Adventureland,Frontierland,2
+MK,Frontierland,Liberty Square,2
+MK,Liberty Square,Fantasyland,4
+MK,Fantasyland,Tomorrowland,4
+MK,Tomorrowland,Main Street USA,5
+
+EPCOT,World Discovery,World Celebration,3
+EPCOT,World Celebration,World Nature,4
+EPCOT,World Nature,Mexico,6
+EPCOT,Mexico,Norway,4
+EPCOT,Norway,China,5

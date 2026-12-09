@@ -1,0 +1,46 @@
+park,area,name,price_category,visa_discount,specialty,recommended_beer,priority
+
+AK,Pandora,Satuli Canteen,$,No,Pandora Bowls,Hawkes Grog Ale,1
+AK,Africa,Harambe Market,$,No,African Inspired,Safari Amber,2
+AK,Discovery Island,Flame Tree Barbecue,$,No,BBQ,Terrapin RecreationAle,2
+AK,Asia,Yak and Yeti Local Foods Cafe,$,No,Asian,Kirin Ichiban,1
+AK,Discovery Island,Pizzafari,$,No,Pizza,,3
+
+EPCOT,Germany,Sommerfest,$,No,German Beer,Schöfferhofer Grapefruit,1
+EPCOT,Germany,Biergarten,$$$,Yes,German Buffet,Weihenstephaner Hefeweissbier,2
+EPCOT,Japan,Katsura Grill,$,No,Japanese,Kirin Ichiban,2
+EPCOT,France,Les Halles Boulangerie Patisserie,$,No,French Bakery,,1
+EPCOT,United Kingdom,Yorkshire County Fish Shop,$,No,Fish and Chips,Smithwicks,2
+EPCOT,World Nature,Sunshine Seasons,$,No,Quick Service,,2
+EPCOT,World Celebration,Connections Eatery,$,No,American Quick Service,,2
+EPCOT,Morocco,Tangierine Cafe,$,No,Moroccan,,2
+EPCOT,Mexico,La Cantina de San Angel,$,No,Mexican,,2
+
+HS,Galaxys Edge,Docking Bay 7,$,No,Star Wars,Bad Motivator IPA,1
+HS,Galaxys Edge,Ronto Roasters,$,No,Star Wars,,1
+HS,Grand Avenue,BaseLine Tap House,$,No,Craft Beer,Golden Road Hefeweizen,1
+HS,Echo Lake,Backlot Express,$,No,Sandwiches,,2
+HS,Commissary Lane,ABC Commissary,$,No,American Quick Service,,2
+HS,Toy Story Land,Woodys Lunch Box,$,No,Sandwiches,,3
+
+MK,Liberty Square,Columbia Harbour House,$,No,Seafood and Sandwiches,,1
+MK,Frontierland,Pecos Bill Tall Tale Inn,$,No,TexMex,,1
+MK,Liberty Square,Sleepy Hollow,$,No,Waffles,,2
+MK,Main Street USA,Caseys Corner,$,No,Hot Dogs,,2
+MK,Tomorrowland,Cosmic Rays Starlight Cafe,$,No,American Quick Service,,3
+MK,Fantasyland,Pinocchio Village Haus,$,No,Pizza,,3
+
+DS,Town Center,The Polite Pig,$,Yes,BBQ,Hazy IPA Rotativa,1
+DS,Landing,Raglan Road,$$,Yes,Irish Pub,Smithwicks,1
+DS,West Side,House of Blues Restaurant,$$,Yes,Southern,Wheat Ale Rotativa,2
+DS,Landing,The Boathouse,$$,Yes,Seafood,Florida Wheat,2
+DS,Landing,Paddlefish,$$,Yes,Seafood,,2
+DS,Town Center,Terralina Crafted Italian,$$,Yes,Italian,,2
+DS,Town Center,Planet Hollywood,$$,Yes,American,,3
+DS,Town Center,Chicken Guy,$,No,Chicken Fingers,,2
+DS,Marketplace,Earl of Sandwich,$,No,Sandwiches,,1
+DS,Town Center,DLuxe Burger,$,No,Burgers,,1
+DS,Town Center,Blaze Pizza,$,No,Pizza,,2
+DS,Landing,Pizza Ponte,$,No,Italian Pizza,,2
+DS,Landing,Cookes of Dublin,$,Yes,Irish Pub Food,Smithwicks,2
+DS,West Side,Joffreys Coffee and Tea,$,Yes,Coffee,,3

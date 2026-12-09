@@ -1,0 +1,65 @@
+park,area,name,type,priority,start_time,end_time,notes
+
+EPCOT,World Celebration,Disney Visa Photo Spot,visa_photo,1,13:00,18:30,"Fotos exclusivas Disney Visa; downloads gratuitos"
+
+HS,Echo Lake,Disney Visa Stitch Photo Spot,visa_photo,1,09:00,12:00,"Fotos exclusivas Stitch; downloads gratuitos"
+
+HS,Galaxys Edge Entrance,Disney Visa Star Wars Photo Spot,visa_photo,1,09:00,17:00,"Fotos exclusivas Star Wars; downloads gratuitos"
+
+DS,Marketplace,Joffreys Coffee and Tea,visa_discount,2,,, "20 percent OFF"
+
+DS,West Side,M and M Store,visa_discount,2,,, "20 percent OFF"
+
+DS,Town Center,Under Armour,visa_discount,2,,, "20 percent OFF"
+
+DS,Town Center,Levis,visa_discount,2,,, "15 percent OFF"
+
+DS,Town Center,Kendra Scott,visa_discount,2,,, "15 percent OFF"
+
+DS,Town Center,The Polite Pig,visa_discount,2,,, "10 percent OFF food"
+
+DS,Landing,Raglan Road,visa_discount,2,,, "10 percent OFF lunch weekdays"
+
+DS,Landing,House of Blues,visa_discount,2,,, "10 percent OFF food"
+
+DS,Landing,The Boathouse,visa_discount,2,,, "10 percent OFF food"
+
+DS,Landing,Paddlefish,visa_discount,2,,, "10 percent OFF food"
+
+DS,Town Center,Terralina Crafted Italian,visa_discount,2,,, "10 percent OFF food"
+
+DS,Town Center,Planet Hollywood,visa_discount,2,,, "10 percent OFF food"
+
+AK,Discovery Island,Tiffins,visa_discount,2,,, "10 percent OFF"
+
+AK,Animal Kingdom Lodge,Sanaa,visa_discount,2,,, "10 percent OFF"
+
+AK,Animal Kingdom Lodge,Boma,visa_discount,2,,, "10 percent OFF"
+
+AK,Animal Kingdom Lodge,Jiko,visa_discount,2,,, "10 percent OFF"
+
+EPCOT,Germany,Biergarten Restaurant,visa_discount,2,,, "10 percent OFF"
+
+EPCOT,World Nature,Coral Reef Restaurant,visa_discount,2,,, "10 percent OFF"
+
+EPCOT,Canada,Le Cellier Steakhouse,visa_discount,2,,, "10 percent OFF"
+
+EPCOT,United Kingdom,Rose and Crown Dining Room,visa_discount,2,,, "10 percent OFF"
+
+EPCOT,Morocco,Spice Road Table,visa_discount,2,,, "10 percent OFF"
+
+HS,Commissary Lane,Sci Fi Dine In Theater Restaurant,visa_discount,2,,, "10 percent OFF"
+
+HS,Hollywood Boulevard,Hollywood Brown Derby,visa_discount,2,,, "10 percent OFF"
+
+HS,Toy Story Land,Roundup Rodeo BBQ,visa_discount,2,,, "10 percent OFF"
+
+MK,Adventureland,Skipper Canteen,visa_discount,2,,, "10 percent OFF"
+
+MK,Liberty Square,Liberty Tree Tavern,visa_discount,2,,, "10 percent OFF"
+
+MK,Main Street USA,Tonys Town Square Restaurant,visa_discount,2,,, "10 percent OFF"
+
+MK,Hub,Crystal Palace,visa_discount,2,,, "10 percent OFF"
+
+MK,Hub,Plaza Restaurant,visa_discount,2,,, "10 percent OFF"

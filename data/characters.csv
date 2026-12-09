@@ -1,0 +1,46 @@
+park,area,name,priority,type
+
+AK,Discovery Island,Judy Hopps,1,character
+AK,Discovery Island,Nick Wilde,1,character
+AK,Discovery Island,Moana,1,character
+AK,Discovery Island,Kevin,1,character
+
+AK,Discovery Island,Mickey Mouse,3,character
+AK,Discovery Island,Minnie Mouse,3,character
+AK,Discovery Island,Goofy,3,character
+AK,Discovery Island,Chip,3,character
+AK,Discovery Island,Dale,3,character
+
+EPCOT,China,Mulan,1,character
+
+EPCOT,Norway,Anna,3,character
+EPCOT,Norway,Elsa,3,character
+
+EPCOT,World Celebration,Mickey Mouse,3,character
+EPCOT,World Celebration,Minnie Mouse,3,character
+EPCOT,World Celebration,Goofy,3,character
+EPCOT,World Celebration,Pluto,3,character
+
+HS,Echo Lake,Olaf,2,character
+HS,Echo Lake,Max,2,character
+HS,Echo Lake,Donald Duck,3,character
+
+HS,Animation Courtyard,Sorcerer Mickey,3,character
+
+HS,Commissary Lane,Mickey Mouse Red Carpet Dreams,3,character
+HS,Commissary Lane,Minnie Mouse Red Carpet Dreams,3,character
+
+HS,Echo Lake,Disney Visa Stitch Photo Spot,1,visa_character
+
+HS,Galaxys Edge Entrance,Disney Visa Star Wars Photo Spot,1,visa_character
+
+HS,Pixar Plaza,Edna Mode,3,character
+
+MK,Town Square Theater,Mickey Mouse,3,character
+
+MK,Fantasyland,Mirabel,2,character
+
+MK,Fantasyland,Ariel,3,character
+
+MK,Frontierland,Tiana,1,character
+

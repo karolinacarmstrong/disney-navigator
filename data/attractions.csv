@@ -1,0 +1,45 @@
+park,area,name,type,priority
+
+AK,Oasis,Oasis Exhibits,attraction,3
+AK,Discovery Island,Wilderness Explorers,special,2
+AK,Discovery Island,Zootopia Better Zoogether,show,1
+AK,Discovery Island,Discovery Island Trails,attraction,3
+AK,Discovery Island,Adventurers Outpost,character,3
+
+AK,Pandora,Avatar Flight of Passage,ride,1
+AK,Pandora,Na'vi River Journey,ride,1
+
+AK,Africa,Kilimanjaro Safaris,ride,1
+AK,Africa,Festival of the Lion King,show,1
+AK,Africa,Gorilla Falls Exploration Trail,attraction,2
+AK,Africa,Rafikis Planet Watch,attraction,2
+
+AK,Asia,Feathered Friends in Flight,show,1
+AK,Asia,Expedition Everest,ride,1
+AK,Asia,Kali River Rapids,ride,1
+AK,Asia,Maharajah Jungle Trek,attraction,2
+
+AK,Theater in the Wild,Finding Nemo The Big Blue and Beyond,show,1
+
+EPCOT,World Celebration,Spaceship Earth,ride,2
+EPCOT,World Celebration,Journey Into Imagination with Figment,ride,2
+EPCOT,World Celebration,Meet Mickey and Friends,character,3
+EPCOT,World Celebration,Disney Pixar Short Film Festival,show,3
+
+EPCOT,World Discovery,Guardians of the Galaxy Cosmic Rewind,ride,1
+EPCOT,World Discovery,Mission Space,ride,1
+EPCOT,World Discovery,Test Track,ride,1
+
+EPCOT,World Nature,Journey of Water Inspired by Moana,attraction,3
+EPCOT,World Nature,Soarin Around the World,ride,1
+EPCOT,World Nature,Living with the Land,ride,2
+EPCOT,World Nature,The Seas with Nemo and Friends,ride,3
+EPCOT,World Nature,Turtle Talk with Crush,show,1
+EPCOT,World Nature,SeaBase Aquarium,attraction,3
+
+EPCOT,Mexico,Gran Fiesta Tour,ride,1
+EPCOT,Norway,Frozen Ever After,ride,1
+EPCOT,Norway,Meet Anna and Elsa,character,3
+EPCOT,China,Reflections of China,show,3
+EPCOT,China,Meet Mulan,character,1
+EPCOT,America,America Gardens Theatre,show
