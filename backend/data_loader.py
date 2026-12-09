@@ -34,3 +34,8 @@ area_connections = pd.read_csv(
     DATA_FOLDER / "area_connections.csv",
     encoding="latin-1"
 )
+
+availability = pd.read_csv(
+    DATA_FOLDER / "availability.csv",
+    encoding="latin-1"
+)

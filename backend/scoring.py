@@ -1,27 +1,8 @@
-def priority_score(priority):
-
-    mapping = {
-        1: 100,
-        2: 60,
-        3: 20
-    }
-
-    return mapping.get(priority, 0)
-
-
-def area_bonus(
-        current_area,
-        item_area
-):
-    if current_area == item_area:
-        return 50
-
-    return 0
-
 from datetime import datetime
-def show_bonus(
+
+def availability_bonus(
         current_time,
-        show_time
+        end_time
 ):
 
     now = datetime.strptime(
@@ -29,30 +10,25 @@ def show_bonus(
         "%H:%M"
     )
 
-    show = datetime.strptime(
-        show_time,
+    closes = datetime.strptime(
+        end_time,
         "%H:%M"
     )
 
     minutes = (
-        show - now
+        closes - now
     ).total_seconds() / 60
 
     if 0 <= minutes <= 15:
-
-        return 120
+        return 150
 
     if 15 < minutes <= 30:
-
-        return 80
+        return 100
 
     if 30 < minutes <= 60:
-
-        return 40
+        return 50
 
     return 0
-
-from datetime import datetime
 
 def priority_score(priority):
 
@@ -71,6 +47,20 @@ def area_bonus(
 
     if current_area == item_area:
         return 50
+
+    return 0
+
+
+def walking_bonus(minutes):
+
+    if minutes <= 2:
+        return 60
+
+    if minutes <= 5:
+        return 40
+
+    if minutes <= 10:
+        return 20
 
     return 0
 
@@ -103,3 +93,70 @@ def show_bonus(
         return 40
 
     return 0
+
+
+def character_bonus(priority):
+
+    if priority == 1:
+        return 100
+
+    if priority == 2:
+        return 60
+
+    return 20
+
+
+def visa_bonus():
+
+    return 70
+
+def category_bonus(item_type):
+
+    mapping = {
+        "ride": 0,
+        "show": 10,
+        "character": 20,
+        "visa": 30,
+        "special": 15
+    }
+
+    return mapping.get(
+        item_type,
+        0
+    )
+
+    score += category_bonus(
+    item["type"]
+)
+
+def type_bonus(item_type):
+
+    bonuses = {
+        "character": 80,
+        "special": 40,
+        "show": 20,
+        "ride": 0,
+        "attraction": 0,
+        "visa": 25
+    }
+
+    return bonuses.get(
+        item_type,
+        0
+    )
+
+def type_bonus(item_type):
+
+    bonuses = {
+        "character": 80,
+        "special": 40,
+        "show": 20,
+        "ride": 0,
+        "attraction": 0,
+        "visa": 25
+    }
+
+    return bonuses.get(
+        item_type,
+        0
+    )

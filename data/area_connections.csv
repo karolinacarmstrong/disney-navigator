@@ -1,9 +1,13 @@
 park,from_area,to_area,walking_minutes
 
 AK,Pandora,Africa,5
+AK,Africa,Pandora,5
 AK,Africa,Asia,7
+AK,Asia,Africa,7
 AK,Asia,Discovery Island,4
-AK,Discovery Island,Oasis,4
+AK,Discovery Island,Asia,4
+AK,Discovery Island,Africa,3
+AK,Africa,Discovery Island,3
 
 HS,Echo Lake,Galaxys Edge,4
 HS,Galaxys Edge,Toy Story Land,2
