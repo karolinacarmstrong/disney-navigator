@@ -1,3 +1,10 @@
+
+import re
+import unicodedata
+from datetime import datetime, timedelta
+
+import pandas as pd
+
 from data_loader import (
     attractions,
     shows,
@@ -6,269 +13,646 @@ from data_loader import (
     availability
 )
 
-from scoring import (
-    priority_score,
-    area_bonus,
-    show_bonus,
-    walking_bonus,
-    character_bonus,
-    visa_bonus,
-    availability_bonus
-)
-from scoring import type_bonus
-
+from queue_service import get_wait_times
 from area_graph import get_walking_time
+from scoring import wait_time_score
 
 
-def recommend(
+# ==========================================
+# SCORING WEIGHTS
+# ==========================================
+
+WEIGHTS = {
+    "priority": 0.40,
+    "wait": 0.30,
+    "walking": 0.20,
+    "type": 0.10
+}
+
+
+# ==========================================
+# NAME NORMALIZATION
+# ==========================================
+
+def normalize_name(name):
+
+    if pd.isna(name):
+        return ""
+
+    name = str(name).lower()
+
+    name = unicodedata.normalize(
+        "NFKD",
+        name
+    )
+
+    name = "".join(
+        char for char in name
+        if not unicodedata.combining(char)
+    )
+
+    return re.sub(r"[^a-z0-9]", "", name)
+
+
+# ==========================================
+# TIME HELPERS
+# ==========================================
+
+def parse_time(value):
+
+    if pd.isna(value):
+        return None
+
+    try:
+        return datetime.strptime(
+            str(value).strip()[:5],
+            "%H:%M"
+        )
+    except (ValueError, TypeError):
+        return None
+
+
+def get_current_time(current_time):
+
+    result = parse_time(current_time)
+
+    if result is None:
+        raise ValueError(
+            "current_time must use HH:MM format"
+        )
+
+    return result
+
+
+# ==========================================
+# PRIORITY SCORE
+# ==========================================
+
+def priority_score(priority):
+
+    try:
+        priority = int(priority)
+    except (TypeError, ValueError):
+        return 0
+
+    return {
+        1: 100,
+        2: 60,
+        3: 20
+    }.get(priority, 0)
+
+
+# ==========================================
+# WALKING SCORE
+# ==========================================
+
+def walking_score(minutes):
+
+    if minutes is None:
+        return None
+
+    if minutes == 0:
+        return 100
+    elif minutes <= 2:
+        return 90
+    elif minutes <= 5:
+        return 75
+    elif minutes <= 10:
+        return 60
+    elif minutes <= 15:
+        return 40
+    elif minutes <= 20:
+        return 20
+
+    return 0
+
+
+def get_walking_minutes(park, current_area, target_area):
+
+    if current_area == target_area:
+        return 0
+
+    result = get_walking_time(
         park,
-        area,
-        completed,
-        current_time
+        current_area,
+        target_area
+    )
+
+    if result is None or result >= 999:
+        return None
+
+    return result
+
+
+# ==========================================
+# EXPERIENCE TYPE SCORE
+# ==========================================
+
+def type_score(item_type):
+
+    # Neutral score until user preferences
+    # are implemented.
+
+    return 50
+
+
+# ==========================================
+# COMBINED SCORE
+# ==========================================
+
+def calculate_score(
+    priority,
+    wait,
+    walking,
+    item_type
 ):
 
-    best_item = None
-    best_score = -9999
-    best_reasons = []
-    best_type = "attraction"
+    components = {
+        "priority": priority_score(priority),
+        "wait": wait,
+        "walking": walking_score(walking),
+        "type": type_score(item_type)
+    }
 
-    # =====================
-    # ATTRACTIONS + SHOWS
-    # =====================
+    available = {
+        key: value
+        for key, value in components.items()
+        if value is not None
+    }
 
-    remaining = attractions[
+    total_weight = sum(
+        WEIGHTS[key]
+        for key in available
+    )
+
+    if total_weight == 0:
+        return 0
+
+    score = sum(
+        value * WEIGHTS[key]
+        for key, value in available.items()
+    ) / total_weight
+
+    return round(score)
+
+
+# ==========================================
+# COMPLETED EXPERIENCES
+# ==========================================
+
+def is_completed(name, completed):
+
+    completed_names = {
+        normalize_name(item)
+        for item in completed
+    }
+
+    return normalize_name(name) in completed_names
+
+
+# ==========================================
+# QUEUE-TIMES MATCHING
+# ==========================================
+
+QUEUE_ALIASES = {
+    "thetwilightzonetowerofterror": "towerofterror"
+}
+
+
+def find_wait_data(name, waits):
+
+    target = normalize_name(name)
+
+    target = QUEUE_ALIASES.get(
+        target,
+        target
+    )
+
+    for api_name, data in waits.items():
+
+        api_normalized = normalize_name(api_name)
+
+        api_normalized = QUEUE_ALIASES.get(
+            api_normalized,
+            api_normalized
+        )
+
+        if target == api_normalized:
+            return data
+
+    return None
+
+
+# ==========================================
+# CHARACTER AVAILABILITY
+# ==========================================
+
+CHARACTER_ALIASES = {
+    "mulan": ["meetmulan"],
+    "olaf": ["meetolaf"],
+    "anna": ["meetannaandelsa"],
+    "elsa": ["meetannaandelsa"],
+    "max": ["meetmax"],
+    "tiana": ["meettiana"],
+    "ariel": ["meetariel"],
+    "mirabel": ["meetmirabel"],
+    "sorcerermickey": ["sorcerermickey"]
+}
+
+
+def get_character_availability(name, current_time):
+
+    normalized = normalize_name(name)
+
+    possible_names = {
+        normalized
+    }
+
+    possible_names.update(
+        CHARACTER_ALIASES.get(
+            normalized,
+            []
+        )
+    )
+
+    rows = availability[
+        availability["name"].apply(
+            lambda value: normalize_name(value) in possible_names
+        )
+    ]
+
+    # No matching record: availability is unknown.
+    if rows.empty:
+        return "unknown"
+
+    for _, slot in rows.iterrows():
+
+        start = parse_time(slot["start_time"])
+        end = parse_time(slot["end_time"])
+
+        if start is None or end is None:
+            continue
+
+        if start <= current_time <= end:
+            return "available"
+
+    return "unavailable"
+
+
+# ==========================================
+# RECOMMENDATION ENGINE
+# ==========================================
+
+def build_recommendations(
+    park,
+    area,
+    completed,
+    current_time
+):
+
+    now = get_current_time(current_time)
+
+    waits = get_wait_times(park)
+
+    recommendations = []
+
+    # ======================================
+    # ATTRACTIONS AND RIDES
+    # ======================================
+
+    park_attractions = attractions[
         attractions["park"] == park
     ]
 
-    remaining = remaining[
-        ~remaining["name"].isin(
-            completed
-        )
-    ]
+    for _, item in park_attractions.iterrows():
 
-    for _, item in remaining.iterrows():
+        name = item["name"]
+        category = str(item["type"]).lower()
 
-        score = 0
-        reasons = []
+        if is_completed(name, completed):
+            continue
 
-        score += type_bonus(
-           item["type"]
-        )
+        # Shows and characters are processed separately.
+        if category in ("show", "character", "visa_character"):
+            continue
 
-        score += priority_score(
-            item["priority"]
-        )
+        wait = None
 
-        score += priority_score(
-            item["priority"]
-        )
+        if category == "ride":
 
-        if item["priority"] == 1:
-            reasons.append(
-                "Priority 1"
+            wait_data = find_wait_data(
+                name,
+                waits
             )
 
-        area_score = area_bonus(
-            area,
-            item["area"]
-        )
+            if wait_data is not None:
 
-        score += area_score
+                # Do not recommend explicitly closed rides.
+                if wait_data.get("open") is False:
+                    continue
 
-        if area_score > 0:
-            reasons.append(
-                "Same Area"
-            )
+                wait = wait_time_score(
+                    wait_data.get("wait_time")
+                )
 
-        walking = get_walking_time(
+        walking = get_walking_minutes(
             park,
             area,
             item["area"]
         )
 
-        score += walking_bonus(
-            walking
+        score = calculate_score(
+            item["priority"],
+            wait,
+            walking,
+            category
         )
+
+        reasons = []
+
+        if int(item["priority"]) == 1:
+            reasons.append("High priority")
 
         if walking == 0:
+            reasons.append("Same area")
+
+        elif walking is not None:
             reasons.append(
-                "No walking required"
+                f"{walking} minutes walking"
             )
 
-        show_rows = shows[
-            shows["name"] ==
-            item["name"]
-        ]
-
-        for _, show in show_rows.iterrows():
-
-            show_score = show_bonus(
-                current_time,
-                str(show["hour"])
+        if wait is not None:
+            reasons.append(
+                f"Queue score: {wait}/100"
             )
 
-            score += show_score
+        recommendations.append({
+            "name": name,
+            "category": category,
+            "park": park,
+            "area": item["area"],
+            "walking_minutes": walking,
+            "wait_time": (
+                wait_data.get("wait_time")
+                if category == "ride" and wait_data
+                else None
+            ),
+            "score": score,
+            "reasons": reasons
+        })
 
-            if show_score >= 80:
-                reasons.append(
-                    "Show starts within 30 minutes"
-                )
+    # ======================================
+    # SHOWS
+    # ======================================
 
-        if score > best_score:
-
-            best_score = score
-            best_item = item
-            best_reasons = reasons
-            best_type = item["type"]
-
-    # =====================
-    # CHARACTERS
-    # =====================
-
-    park_characters = characters[
-        characters["park"] == park
+    park_shows = shows[
+        shows["park"] == park
     ]
 
-    park_characters = park_characters[
-        ~park_characters["name"].isin(
-            completed
+    for (name, show_area), sessions in park_shows.groupby(
+        ["name", "area"]
+    ):
+
+        if is_completed(name, completed):
+            continue
+
+        walking = get_walking_minutes(
+            park,
+            area,
+            show_area
         )
+
+        # Cannot verify arrival without walking data.
+        if walking is None:
+            continue
+
+        feasible_sessions = []
+
+        for _, session in sessions.iterrows():
+
+            start = parse_time(session["hour"])
+
+            if start is None:
+                continue
+
+            buffer_minutes = int(
+                session["arrival_buffer"]
+            )
+
+            arrival = now + timedelta(
+                minutes=walking + buffer_minutes
+            )
+
+            if arrival <= start:
+                feasible_sessions.append(
+                    (start, session)
+                )
+
+        if not feasible_sessions:
+            continue
+
+        feasible_sessions.sort(
+            key=lambda entry: entry[0]
+        )
+
+        next_start, next_session = feasible_sessions[0]
+
+        score = calculate_score(
+            next_session["priority"],
+            None,
+            walking,
+            "show"
+        )
+
+        reasons = [
+            f"Next session at {next_start.strftime('%H:%M')}"
+        ]
+
+        if walking == 0:
+            reasons.append("Same area")
+
+        recommendations.append({
+            "name": name,
+            "category": "show",
+            "park": park,
+            "area": show_area,
+            "walking_minutes": walking,
+            "wait_time": None,
+            "next_show_time": next_start.strftime("%H:%M"),
+            "duration": int(next_session["duration"]),
+            "arrival_buffer": int(next_session["arrival_buffer"]),
+            "score": score,
+            "reasons": reasons
+        })
+
+    # ======================================
+    # CHARACTERS
+    # ======================================
+
+    park_characters = characters[
+        (characters["park"] == park)
+        &
+        (characters["type"] == "character")
     ]
 
     for _, character in park_characters.iterrows():
 
-        score = 0
-        reasons = []
+        name = character["name"]
 
-        score += type_bonus(
-            "character"
+        if is_completed(name, completed):
+            continue
+
+        character_status = get_character_availability(
+            name,
+            now
         )
 
-        score += character_bonus(
-            character["priority"]
-        )
+        if character_status == "unavailable":
+            continue
 
-        if character["priority"] == 1:
-
-            reasons.append(
-                "Priority 1 character"
-            )
-
-        area_score = area_bonus(
-            area,
-            character["area"]
-        )
-
-        score += area_score
-
-        if area_score > 0:
-
-            reasons.append(
-                "Character nearby"
-            )
-
-        walking = get_walking_time(
+        walking = get_walking_minutes(
             park,
             area,
             character["area"]
         )
 
-        score += walking_bonus(
-            walking
+        score = calculate_score(
+            character["priority"],
+            None,
+            walking,
+            "character"
         )
 
+        reasons = []
+
+        if int(character["priority"]) == 1:
+            reasons.append("High priority character")
+
         if walking == 0:
+            reasons.append("Same area")
 
-            reasons.append(
-                "No walking required"
-            )
+        if character_status == "unknown":
+            reasons.append("Availability not verified")
 
-        availability_rows = availability[
-            availability["name"] ==
-            character["name"]
-        ]
+        recommendations.append({
+            "name": name,
+            "category": "character",
+            "park": park,
+            "area": character["area"],
+            "walking_minutes": walking,
+            "wait_time": None,
+            "availability": character_status,
+            "score": score,
+            "reasons": reasons
+        })
 
-        for _, slot in availability_rows.iterrows():
+    # ======================================
+    # DISNEY VISA PHOTO EXPERIENCES
+    # ======================================
 
-            availability_score = availability_bonus(
-                current_time,
-                str(slot["end_time"])
-            )
-
-            score += availability_score
-
-            if availability_score >= 100:
-
-                reasons.append(
-                    "Closing soon"
-                )
-
-        if score > best_score:
-
-            best_score = score
-            best_item = character
-            best_reasons = reasons
-            best_type = "character"
-
-    # =====================
-    # VISA
-    # =====================
-
-    visa_rows = visa_experiences[
+    park_visa = visa_experiences[
         visa_experiences["park"] == park
     ]
 
-    for _, visa in visa_rows.iterrows():
+    for _, visa in park_visa.iterrows():
 
-        score = 0
-        reasons = []
+        name = visa["name"]
 
-        area_score = area_bonus(
+        # Only photo experiences, not discounts.
+        if "photo" not in name.lower():
+            continue
+
+        if is_completed(name, completed):
+            continue
+
+        if "start_time" in visa.index and "end_time" in visa.index:
+
+            start = parse_time(visa["start_time"])
+            end = parse_time(visa["end_time"])
+
+            if start is not None and end is not None:
+                if not start <= now <= end:
+                    continue
+
+        walking = get_walking_minutes(
+            park,
             area,
             visa["area"]
         )
 
-        score += area_score
-
-        score += visa_bonus()
-
-        reasons.append(
-            "Disney Visa experience"
+        score = calculate_score(
+            visa["priority"],
+            None,
+            walking,
+            "visa"
         )
 
-        if score > best_score:
+        recommendations.append({
+            "name": name,
+            "category": "visa",
+            "park": park,
+            "area": visa["area"],
+            "walking_minutes": walking,
+            "wait_time": None,
+            "score": score,
+            "reasons": [
+                "Disney Visa photo experience"
+            ]
+        })
 
-            best_score = score
-            best_item = visa
-            best_reasons = reasons
-            best_type = "visa"
-
-    walking = get_walking_time(
-        park,
-        area,
-        best_item["area"]
+    recommendations.sort(
+        key=lambda item: item["score"],
+        reverse=True
     )
 
-    return {
+    return recommendations
 
-        "name":
-        best_item["name"],
 
-        "category":
-        best_type,
+# ==========================================
+# PUBLIC FUNCTIONS
+# ==========================================
 
-        "park":
-        best_item["park"],
+def recommend(
+    park,
+    area,
+    completed,
+    current_time
+):
 
-        "area":
-        best_item["area"],
+    results = build_recommendations(
+        park,
+        area,
+        completed,
+        current_time
+    )
 
-        "walking_minutes":
-        walking,
+    if not results:
+        return {
+            "message": "No available recommendations.",
+            "recommendation": None
+        }
 
-        "score":
-        int(best_score),
+    return results[0]
 
-        "reasons":
-        best_reasons
-    }
+
+def recommend_top(
+    park,
+    area,
+    completed,
+    current_time,
+    limit=4
+):
+
+    results = build_recommendations(
+        park,
+        area,
+        completed,
+        current_time
+    )
+
+    top = results[:limit]
+
+    for rank, item in enumerate(top, start=1):
+        item["rank"] = rank
+
+    return top

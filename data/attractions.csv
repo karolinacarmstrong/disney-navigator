@@ -1,45 +1,94 @@
-park,area,name,type,priority
 
+park,area,name,type,priority
+HS,Hollywood Boulevard,Mickey & Minnie's Runaway Railway,ride,3
+HS,Echo Lake,Indiana Jones Epic Stunt Spectacular,show,1
+HS,Echo Lake,Star Tours - The Adventures Continue,ride,1
+HS,Echo Lake,Meet Olaf at Celebrity Spotlight,character,2
+HS,Animation Courtyard,Vacation Fun,special,3
+HS,Echo Lake,For the First Time in Forever: A Frozen Sing-Along Celebration,show,3
+HS,Commissary Lane,Meet Mickey and Minnie at Red Carpet Dreams,character,3
+HS,Galaxys Edge,Star Wars: Rise of the Resistance,ride,1
+HS,Galaxys Edge,Millennium Falcon: Smugglers Run,ride,1
+HS,Toy Story Land,Alien Swirling Saucers,ride,3
+HS,Toy Story Land,Slinky Dog Dash,ride,2
+HS,Toy Story Land,Toy Story Mania!,ride,3
+HS,Animation Courtyard,Walt Disney Presents,attraction,3
+HS,Animation Courtyard,The Little Mermaid - A Musical Adventure,show,1
+HS,Sunset Boulevard,Disney Villains: Unfairly Ever After,show,1
+HS,Sunset Boulevard,The Twilight Zone Tower of Terror,ride,1
+HS,Sunset Boulevard,Fantasmic!,show,1
+HS,Sunset Boulevard,Beauty and the Beast - Live on Stage,show,1
 AK,Oasis,Oasis Exhibits,attraction,3
 AK,Discovery Island,Wilderness Explorers,special,2
-AK,Discovery Island,Zootopia Better Zoogether,show,1
+AK,Discovery Island,Zootopia: Better Zoogether!,show,1
 AK,Discovery Island,Discovery Island Trails,attraction,3
 AK,Discovery Island,Adventurers Outpost,character,3
-
-AK,Pandora,Avatar Flight of Passage,ride,1
 AK,Pandora,Na'vi River Journey,ride,1
-
-AK,Africa,Kilimanjaro Safaris,ride,1
+AK,Pandora,Avatar Flight of Passage,ride,1
 AK,Africa,Festival of the Lion King,show,1
+AK,Africa,Kilimanjaro Safaris,ride,1
 AK,Africa,Gorilla Falls Exploration Trail,attraction,2
-AK,Africa,Rafikis Planet Watch,attraction,2
-
-AK,Asia,Feathered Friends in Flight,show,1
-AK,Asia,Expedition Everest,ride,1
-AK,Asia,Kali River Rapids,ride,1
+AK,Africa,Rafiki's Planet Watch,attraction,2
+AK,Asia,Feathered Friends in Flight!,show,1
 AK,Asia,Maharajah Jungle Trek,attraction,2
-
-AK,Theater in the Wild,Finding Nemo The Big Blue and Beyond,show,1
-
+AK,Asia,Kali River Rapids,ride,1
+AK,Asia,Expedition Everest - Legend of the Forbidden Mountain,ride,1
+AK,Theater in the Wild,Finding Nemo: The Big Blue... and Beyond!,show,1
+MK,Main Street USA,Walt Disney World Railroad,ride,3
+MK,Town Square Theater,Town Square Theater,character,3
+MK,Adventureland,Swiss Family Treehouse,attraction,3
+MK,Adventureland,The Magic Carpets of Aladdin,ride,3
+MK,Adventureland,Jungle Cruise,ride,1
+MK,Adventureland,Walt Disney's Enchanted Tiki Room,show,2
+MK,Adventureland,Pirates of the Caribbean,ride,1
+MK,Frontierland,Tiana's Bayou Adventure,ride,1
+MK,Frontierland,Big Thunder Mountain Railroad,ride,1
+MK,Frontierland,Country Bear Musical Jamboree,show,1
+MK,Liberty Square,The Hall of Presidents,show,3
+MK,Liberty Square,Haunted Mansion,ride,1
+MK,Fantasyland,it's a small world,ride,1
+MK,Fantasyland,Peter Pan's Flight,ride,3
+MK,Fantasyland,Prince Charming Regal Carrousel,ride,3
+MK,Fantasyland,Mickey's PhilharMagic,show,3
+MK,Fantasyland,Princess Fairytale Hall,character,3
+MK,Fantasyland,The Many Adventures of Winnie the Pooh,ride,3
+MK,Fantasyland,Seven Dwarfs Mine Train,ride,1
+MK,Fantasyland,Enchanted Tales with Belle,special,3
+MK,Fantasyland,Under the Sea - Journey of the Little Mermaid,ride,2
+MK,Fantasyland,Meet Ariel at Her Grotto,character,3
+MK,Fantasyland,Smellephants on Parade,special,3
+MK,Fantasyland,The Barnstormer,ride,3
+MK,Fantasyland,Dumbo the Flying Elephant,ride,3
+MK,Fantasyland,Mad Tea Party,ride,3
+MK,Fantasyland,Meet Mirabel at Fairytale Garden,character,2
+MK,Tomorrowland,TRON Lightcycle / Run,ride,1
+MK,Tomorrowland,Tomorrowland Speedway,ride,1
+MK,Tomorrowland,Space Mountain,ride,1
+MK,Tomorrowland,Astro Orbiter,ride,2
+MK,Tomorrowland,Tomorrowland Transit Authority PeopleMover,ride,2
+MK,Tomorrowland,Walt Disney's Carousel of Progress,show,3
+MK,Tomorrowland,Buzz Lightyear's Space Ranger Spin,ride,3
+MK,Tomorrowland,Monsters Inc. Laugh Floor,show,1
 EPCOT,World Celebration,Spaceship Earth,ride,2
-EPCOT,World Celebration,Journey Into Imagination with Figment,ride,2
-EPCOT,World Celebration,Meet Mickey and Friends,character,3
-EPCOT,World Celebration,Disney Pixar Short Film Festival,show,3
-
-EPCOT,World Discovery,Guardians of the Galaxy Cosmic Rewind,ride,1
-EPCOT,World Discovery,Mission Space,ride,1
+EPCOT,World Celebration,Meet Mickey & Friends,character,3
+EPCOT,World Celebration,Disney & Pixar Short Film Festival,show,3
+EPCOT,World Celebration,Journey Into Imagination With Figment,ride,2
+EPCOT,World Discovery,Guardians of the Galaxy: Cosmic Rewind,ride,1
+EPCOT,World Discovery,Mission: SPACE,ride,1
 EPCOT,World Discovery,Test Track,ride,1
-
-EPCOT,World Nature,Journey of Water Inspired by Moana,attraction,3
-EPCOT,World Nature,Soarin Around the World,ride,1
+EPCOT,World Nature,"Journey of Water, Inspired by Moana",attraction,3
+EPCOT,World Nature,Awesome Planet,show,3
+EPCOT,World Nature,Soarin' Around the World,ride,1
 EPCOT,World Nature,Living with the Land,ride,2
-EPCOT,World Nature,The Seas with Nemo and Friends,ride,3
-EPCOT,World Nature,Turtle Talk with Crush,show,1
+EPCOT,World Nature,The Seas with Nemo & Friends,ride,3
+EPCOT,World Nature,Turtle Talk With Crush,show,1
 EPCOT,World Nature,SeaBase Aquarium,attraction,3
-
-EPCOT,Mexico,Gran Fiesta Tour,ride,1
+EPCOT,Mexico,Gran Fiesta Tour Starring The Three Caballeros,ride,1
+EPCOT,Norway,Meet Anna and Elsa at Royal Sommerhus,character,3
 EPCOT,Norway,Frozen Ever After,ride,1
-EPCOT,Norway,Meet Anna and Elsa,character,3
 EPCOT,China,Reflections of China,show,3
-EPCOT,China,Meet Mulan,character,1
-EPCOT,America,America Gardens Theatre,show
+EPCOT,America,America Gardens Theatre,show,3
+EPCOT,France,Remy's Ratatouille Adventure,ride,1
+EPCOT,Canada,Canada Far and Wide in Circle-Vision 360,show,3
+EPCOT,America,The American Adventure,show,3
+EPCOT,France,Palais du Ciné,show,3

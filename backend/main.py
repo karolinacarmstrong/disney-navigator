@@ -1,25 +1,82 @@
-from fastapi import FastAPI
+
+from datetime import datetime
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 
 from data_loader import attractions
-
 from models import RecommendationRequest
 
 from recommendation import recommend
-
 from recommendations import recommend_top
 
 from queue_service import get_wait_times
+from location_service import identify_area
 
-from queue_service import (
-    get_live_waits
+
+app = FastAPI(
+    title="Disney Navigator API",
+    description="Personalized recommendations for Disney parks.",
+    version="1.0.0"
 )
 
-app = FastAPI()
+
+class GPSRecommendationRequest(BaseModel):
+    park: str
+
+    latitude: float = Field(
+        ge=-90,
+        le=90
+    )
+
+    longitude: float = Field(
+        ge=-180,
+        le=180
+    )
+
+    completed: list[str] = Field(
+        default_factory=list
+    )
+
+    current_time: str | None = None
+
+
+def get_request_time(request):
+    return (
+        request.current_time
+        or datetime.now().strftime("%H:%M")
+    )
+
+
+def get_gps_location(request):
+
+    try:
+        location = identify_area(
+            park=request.park,
+            latitude=request.latitude,
+            longitude=request.longitude
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    if location is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "Could not identify a registered park area. "
+                "Check the GPS coordinates and park reference data."
+            )
+        )
+
+    return location
 
 
 @app.get("/")
 def health():
-
     return {
         "status": "running"
     }
@@ -27,34 +84,24 @@ def health():
 
 @app.get("/attractions")
 def get_attractions():
-
     return attractions.to_dict(
         orient="records"
     )
 
 
 @app.post("/recommend")
-def next_activity(
-        request: RecommendationRequest
-):
+def next_activity(request: RecommendationRequest):
 
-    recommendation = recommend(
-    request.park,
-    request.area,
-    request.completed,
-    request.current_time
-)
-
-    return recommendation
+    return recommend(
+        request.park,
+        request.area,
+        request.completed,
+        request.current_time
+    )
 
 
-@app.post(
-    "/recommendations"
-)
-def top_recommendations(
-        request:
-        RecommendationRequest
-):
+@app.post("/recommendations")
+def top_recommendations(request: RecommendationRequest):
 
     return recommend_top(
         request.park,
@@ -63,17 +110,84 @@ def top_recommendations(
         request.current_time
     )
 
-@app.get("/waits")
-def waits():
 
-    return get_wait_times()
+@app.get("/waits")
+def waits(park: str):
+    return get_wait_times(park)
 
 
 @app.get("/waits/{park}")
-def waits(
-        park: str
+def waits_by_park(park: str):
+    return get_wait_times(park)
+
+
+@app.get("/location/gps")
+def gps_location(
+    park: str,
+    latitude: float,
+    longitude: float
 ):
 
-    return get_live_waits(
-        park
+    try:
+        location = identify_area(
+            park=park,
+            latitude=latitude,
+            longitude=longitude
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    if location is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No registered park area found near this location."
+        )
+
+    return {
+        "status": "success",
+        "location": location
+    }
+
+
+@app.post("/recommend/gps")
+def gps_recommendation(
+    request: GPSRecommendationRequest
+):
+
+    location = get_gps_location(request)
+
+    result = recommend(
+        request.park,
+        location["area"],
+        request.completed,
+        get_request_time(request)
     )
+
+    return {
+        "location": location,
+        "recommendation": result
+    }
+
+
+@app.post("/recommendations/gps")
+def gps_recommendations(
+    request: GPSRecommendationRequest
+):
+
+    location = get_gps_location(request)
+
+    results = recommend_top(
+        request.park,
+        location["area"],
+        request.completed,
+        get_request_time(request)
+    )
+
+    return {
+        "location": location,
+        "recommendations": results
+    }

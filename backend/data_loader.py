@@ -1,41 +1,26 @@
+
 from pathlib import Path
 import pandas as pd
 
-ROOT = Path(__file__).parent.parent
 
+ROOT = Path(__file__).parent.parent
 DATA_FOLDER = ROOT / "data"
 
-attractions = pd.read_csv(
-    DATA_FOLDER / "attractions.csv",
-    encoding="latin-1"
-)
 
-shows = pd.read_csv(
-    DATA_FOLDER / "shows.csv",
-    encoding="latin-1"
-)
+def load_csv(filename):
+    return pd.read_csv(
+        DATA_FOLDER / filename,
+        encoding="latin-1"
+    )
 
-characters = pd.read_csv(
-    DATA_FOLDER / "characters.csv",
-    encoding="latin-1"
-)
 
-restaurants = pd.read_csv(
-    DATA_FOLDER / "restaurants.csv",
-    encoding="latin-1"
-)
+attractions = load_csv("attractions.csv")
+shows = load_csv("shows.csv")
+characters = load_csv("characters.csv")
+restaurants = load_csv("restaurants.csv")
+visa_experiences = load_csv("visa_experiences.csv")
+area_connections = load_csv("area_connections.csv")
+availability = load_csv("availability.csv")
 
-visa_experiences = pd.read_csv(
-    DATA_FOLDER / "visa_experiences.csv",
-    encoding="latin-1"
-)
-
-area_connections = pd.read_csv(
-    DATA_FOLDER / "area_connections.csv",
-    encoding="latin-1"
-)
-
-availability = pd.read_csv(
-    DATA_FOLDER / "availability.csv",
-    encoding="latin-1"
-)
+# GPS reference points
+park_locations = load_csv("park_locations.csv")
