@@ -1,10 +1,90 @@
 
-from data_loader import park_locations
+import json
+from functools import lru_cache
+from pathlib import Path
+
+from shapely.geometry import Point, shape
+from shapely.ops import nearest_points
 
 from gps_service import (
     validate_coordinates,
     calculate_distance_meters
 )
+
+
+ROOT = Path(__file__).parent.parent
+DATA_FOLDER = ROOT / "data"
+
+
+PARK_FILES = {
+    "AK": "areas_AK.geojson",
+    "ANIMAL KINGDOM": "areas_AK.geojson",
+
+    "EPCOT": "areas_EPCOT.geojson",
+
+    "HS": "areas_HS.geojson",
+    "HOLLYWOOD STUDIOS": "areas_HS.geojson",
+
+    "MK": "areas_MK.geojson",
+    "MAGIC KINGDOM": "areas_MK.geojson"
+}
+
+
+@lru_cache(maxsize=4)
+def load_park_areas(park_code):
+    """
+    Loads and caches the GeoJSON polygons for a park.
+    """
+
+    filename = PARK_FILES.get(park_code)
+
+    if filename is None:
+        return []
+
+    file_path = DATA_FOLDER / filename
+
+    with open(file_path, encoding="utf-8-sig") as file:
+        data = json.load(file)
+
+    areas = []
+
+    for feature in data.get("features", []):
+
+        geometry_data = feature.get("geometry")
+
+        if not geometry_data:
+            continue
+
+        geometry = shape(geometry_data)
+
+        if geometry.is_empty or not geometry.is_valid:
+            continue
+
+        areas.append({
+            "name": feature["properties"]["Name"],
+            "geometry": geometry
+        })
+
+    return areas
+
+
+def get_boundary_distance(point, geometry):
+    """
+    Calculates the distance in meters from a GPS point
+    to the nearest polygon boundary.
+    """
+
+    nearest = nearest_points(
+        point,
+        geometry.boundary
+    )[1]
+
+    return calculate_distance_meters(
+        point.y,
+        point.x,
+        nearest.y,
+        nearest.x
+    )
 
 
 def identify_area(
@@ -14,45 +94,73 @@ def identify_area(
     max_distance_m=1200
 ):
     """
-    Identifies the closest registered park area.
+    Identifies a park area using GeoJSON polygons.
 
-    Returns the closest area and its distance.
-    Returns None if no reference point is close enough.
+    Returns the park, area and GPS coordinates.
+
+    Returns None if the point is outside all registered areas
+    or if an overlap cannot be resolved confidently.
     """
 
     validate_coordinates(latitude, longitude)
 
-    locations = park_locations[
-        park_locations["park"].astype(str).str.upper()
-        == str(park).strip().upper()
-    ]
+    park_code = str(park).strip().upper()
 
-    if locations.empty:
+    areas = load_park_areas(park_code)
+
+    if not areas:
         return None
 
-    best_match = None
-    shortest_distance = float("inf")
+    point = Point(longitude, latitude)
 
-    for _, row in locations.iterrows():
+    matches = []
 
-        distance = calculate_distance_meters(
-            latitude,
-            longitude,
-            float(row["latitude"]),
-            float(row["longitude"])
+    for area in areas:
+
+        geometry = area["geometry"]
+
+        if geometry.covers(point):
+
+            boundary_distance = get_boundary_distance(
+                point,
+                geometry
+            )
+
+            matches.append({
+                "area": area["name"],
+                "boundary_distance_m": boundary_distance
+            })
+
+    if not matches:
+        return None
+
+    if len(matches) == 1:
+        selected = matches[0]
+
+    else:
+        matches.sort(
+            key=lambda item: item["boundary_distance_m"],
+            reverse=True
         )
 
-        if distance < shortest_distance:
+        best = matches[0]
+        second = matches[1]
 
-            shortest_distance = distance
+        # Avoid arbitrary decisions when two areas
+        # have practically identical boundary distances.
+        if (
+            best["boundary_distance_m"]
+            - second["boundary_distance_m"]
+        ) < 0.5:
+            return None
 
-            best_match = {
-                "park": park,
-                "area": row["area"],
-                "distance_meters": round(distance, 1)
-            }
+        selected = best
 
-    if shortest_distance > max_distance_m:
-        return None
-
-    return best_match
+    return {
+        "park": park,
+        "area": selected["area"],
+        "distance_meters": round(
+            selected["boundary_distance_m"],
+            1
+        )
+    }
