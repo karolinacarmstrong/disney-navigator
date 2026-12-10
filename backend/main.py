@@ -1,4 +1,11 @@
 
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+import math
+
+from pydantic import BaseModel, Field, field_validator
+
 from datetime import datetime
 
 from fastapi import FastAPI, HTTPException
@@ -20,7 +27,28 @@ app = FastAPI(
     version="1.0.0"
 )
 
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
 
+    errors = exc.errors()
+
+    for error in errors:
+
+        value = error.get("input")
+
+        if isinstance(value, float) and not math.isfinite(value):
+            error["input"] = str(value)
+
+        context = error.get("ctx")
+
+        if context and isinstance(context.get("error"), Exception):
+            context["error"] = str(context["error"])
+
+    return JSONResponse(
+        status_code=422,
+        content={"detail": errors}
+    )
+    
 class GPSRecommendationRequest(BaseModel):
     park: str
 
@@ -39,6 +67,17 @@ class GPSRecommendationRequest(BaseModel):
     )
 
     current_time: str | None = None
+
+    @field_validator("latitude", "longitude", mode="before")
+    @classmethod
+    def validate_gps_numbers(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("GPS coordinates must be numeric values.")
+
+        if isinstance(value, (int, float)) and not math.isfinite(value):
+            raise ValueError("GPS coordinates must be finite numbers.")
+
+        return value
 
 
 def get_request_time(request):

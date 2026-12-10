@@ -1,5 +1,6 @@
 
 import heapq
+import math
 
 from data_loader import area_connections
 
@@ -68,7 +69,7 @@ def get_walking_time(
             continue
 
         if current_node == target_area:
-            return int(current_distance)
+            return math.ceil(current_distance)
 
         for neighbor, weight in graph.get(
             current_node,
