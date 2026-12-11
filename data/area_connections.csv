@@ -44,3 +44,11 @@ MK,Fantasyland,Tomorrowland,4
 MK,Tomorrowland,Fantasyland,4
 MK,Tomorrowland,Main Street USA,5
 MK,Main Street USA,Tomorrowland,5
+AK,Oasis,Discovery Island,4
+AK,Discovery Island,Oasis,4
+AK,Discovery Island,Pandora,5
+AK,Pandora,Discovery Island,5
+AK,Asia,Theater in the Wild,5
+AK,Theater in the Wild,Asia,5
+AK,Discovery Island,Theater in the Wild,6
+AK,Theater in the Wild,Discovery Island,6
