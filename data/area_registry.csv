@@ -1,0 +1,39 @@
+park,area_id,display_name,geojson_name,catalog_name,graph_name,active
+AK,AK_OASIS,Oasis,Oasis,Oasis,,true
+AK,AK_PANDORA,Pandora,Pandora - The World of Avatar,Pandora,Pandora,true
+AK,AK_AFRICA,Africa,Africa,Africa,Africa,true
+AK,AK_ASIA,Asia,Asia,Asia,Asia,true
+AK,AK_DISCOVERY_ISLAND,Discovery Island,Discovery Island,Discovery Island,Discovery Island,true
+AK,AK_THEATER,Theater in the Wild,Dinoland U.S.A.,Theater in the Wild,,true
+EPCOT,EPCOT_CELEBRATION,World Celebration,World Celebration,World Celebration,World Celebration,true
+EPCOT,EPCOT_DISCOVERY,World Discovery,World Discovery,World Discovery,World Discovery,true
+EPCOT,EPCOT_NATURE,World Nature,World Nature,World Nature,World Nature,true
+EPCOT,EPCOT_MEXICO,Mexico,World Showcase - Mexico,Mexico,Mexico,true
+EPCOT,EPCOT_NORWAY,Norway,World Showcase - Norway,Norway,Norway,true
+EPCOT,EPCOT_CHINA,China,World Showcase - China,China,China,true
+EPCOT,EPCOT_GERMANY,Germany,World Showcase - Germany,Germany,,true
+EPCOT,EPCOT_ITALY,Italy,World Showcase - Italy,Italy,,true
+EPCOT,EPCOT_AMERICA,America,World Showcase - United States,America,,true
+EPCOT,EPCOT_JAPAN,Japan,World Showcase - Japan,Japan,,true
+EPCOT,EPCOT_MOROCCO,Morocco,World Showcase - Morocco,Morocco,,true
+EPCOT,EPCOT_FRANCE,France,World Showcase - France,France,,true
+EPCOT,EPCOT_UK,United Kingdom,World Showcase - United Kingdom,United Kingdom,,true
+EPCOT,EPCOT_CANADA,Canada,World Showcase - Canada,Canada,,true
+EPCOT,EPCOT_SHOWCASE_PLAZA,Showcase Plaza,Showcase Plaza,,,true
+EPCOT,EPCOT_OUTPOST,Outpost,World Showcase - Outpost,,,true
+EPCOT,EPCOT_EVENT_CENTER,Event Center,World Showcase - Event Center,,,true
+HS,HS_HOLLYWOOD,Hollywood Boulevard,Hollywood Boulevard,Hollywood Boulevard,,true
+HS,HS_ECHO_LAKE,Echo Lake,Echo Lake,Echo Lake,Echo Lake,true
+HS,HS_GALAXYS_EDGE,Galaxy's Edge,Star Wars Galaxy's Edge,Galaxys Edge,Galaxys Edge,true
+HS,HS_TOY_STORY,Toy Story Land,Toy Story Land,Toy Story Land,Toy Story Land,true
+HS,HS_ANIMATION,Animation Courtyard,Animation Courtyard,Animation Courtyard,Animation Courtyard,true
+HS,HS_SUNSET,Sunset Boulevard,Sunset Boulevard,Sunset Boulevard,Sunset Boulevard,true
+HS,HS_COMMISSARY,Commissary Lane,Commissary Lane,Commissary Lane,,true
+HS,HS_GRAND_AVENUE,Grand Avenue,Grand Avenue,Grand Avenue,,true
+MK,MK_MAIN_STREET,Main Street USA,Main Street USA,Main Street USA,Main Street USA,true
+MK,MK_HUB,Magic Kingdom Hub,Magic Kingdom Hub,Hub,,true
+MK,MK_ADVENTURELAND,Adventureland,Adventureland,Adventureland,Adventureland,true
+MK,MK_FRONTIERLAND,Frontierland,Frontierland,Frontierland,Frontierland,true
+MK,MK_LIBERTY_SQUARE,Liberty Square,Liberty Square,Liberty Square,Liberty Square,true
+MK,MK_FANTASYLAND,Fantasyland,Fantasyland,Fantasyland,Fantasyland,true
+MK,MK_TOMORROWLAND,Tomorrowland,Tomorrowland,Tomorrowland,Tomorrowland,true
