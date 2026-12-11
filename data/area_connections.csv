@@ -25,3 +25,22 @@ EPCOT,World Celebration,World Nature,4
 EPCOT,World Nature,Mexico,6
 EPCOT,Mexico,Norway,4
 EPCOT,Norway,China,5
+
+MK,Main Street USA,Hub,4
+MK,Hub,Main Street USA,4
+MK,Hub,Adventureland,4
+MK,Adventureland,Hub,4
+MK,Hub,Tomorrowland,4
+MK,Tomorrowland,Hub,4
+MK,Hub,Fantasyland,5
+MK,Fantasyland,Hub,5
+MK,Adventureland,Frontierland,2
+MK,Frontierland,Adventureland,2
+MK,Frontierland,Liberty Square,2
+MK,Liberty Square,Frontierland,2
+MK,Liberty Square,Fantasyland,4
+MK,Fantasyland,Liberty Square,4
+MK,Fantasyland,Tomorrowland,4
+MK,Tomorrowland,Fantasyland,4
+MK,Tomorrowland,Main Street USA,5
+MK,Main Street USA,Tomorrowland,5
