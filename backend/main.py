@@ -20,6 +20,8 @@ from recommendations import recommend_top
 from queue_service import get_wait_times
 from location_service import identify_area
 
+from opportunity_service import find_opportunities
+
 
 app = FastAPI(
     title="Disney Navigator API",
@@ -79,6 +81,12 @@ class GPSRecommendationRequest(BaseModel):
 
         return value
 
+class OpportunityRequest(BaseModel):
+    park: str
+    area: str
+    completed: list[str] = Field(default_factory=list)
+    max_wait: int = Field(default=35, ge=0, le=300)
+    max_walking: int = Field(default=15, ge=0, le=120)
 
 def get_request_time(request):
     return (
@@ -229,4 +237,22 @@ def gps_recommendations(
     return {
         "location": location,
         "recommendations": results
+    }
+
+@app.post("/opportunities")
+def get_opportunities(request: OpportunityRequest):
+
+    results = find_opportunities(
+        park=request.park,
+        area=request.area,
+        completed=request.completed,
+        max_wait=request.max_wait,
+        max_walking=request.max_walking
+    )
+
+    return {
+        "park": request.park,
+        "current_area": request.area,
+        "count": len(results),
+        "opportunities": results[:4]
     }
