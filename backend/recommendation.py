@@ -510,6 +510,11 @@ def build_recommendations(
         recommendations.append({
             "name": name,
             "category": "show",
+            "data_quality": {
+                "level": "high" if walking is not None else "low",
+                "walking_available": walking is not None,
+                "schedule_available": True
+            },
             "park": park,
             "area": show_area,
             "walking_minutes": walking,
@@ -573,6 +578,18 @@ def build_recommendations(
         recommendations.append({
             "name": name,
             "category": "character",
+            "data_quality": {
+                "level": (
+                    "high"
+                    if walking is not None
+                    and character_status == "available"
+                    else "medium"
+                    if walking is not None
+                    else "low"
+                ),
+                "walking_available": walking is not None,
+                "availability_verified": character_status == "available"
+            },
             "park": park,
             "area": character["area"],
             "walking_minutes": walking,
@@ -626,6 +643,11 @@ def build_recommendations(
         recommendations.append({
             "name": name,
             "category": "visa",
+            "data_quality": {
+                "level": "high" if walking is not None else "low",
+                "walking_available": walking is not None,
+                "schedule_available": start is not None and end is not None
+            },
             "park": park,
             "area": visa["area"],
             "walking_minutes": walking,
