@@ -5,6 +5,7 @@ from pathlib import Path
 
 from shapely.geometry import Point, shape
 from shapely.ops import nearest_points
+from area_registry import normalize_area
 
 from gps_service import (
     validate_coordinates,
@@ -156,9 +157,15 @@ def identify_area(
 
         selected = best
 
+    canonical_id = normalize_area(
+    park_code,
+    selected["area"]
+    )
+
     return {
         "park": park,
         "area": selected["area"],
+        "area_id": canonical_id,
         "distance_meters": round(
             selected["boundary_distance_m"],
             1
