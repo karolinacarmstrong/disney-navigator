@@ -22,6 +22,7 @@ from location_service import identify_area
 
 from opportunity_service import find_opportunities
 
+from notification_engine import notification_engine
 
 app = FastAPI(
     title="Disney Navigator API",
@@ -271,6 +272,8 @@ class GPSOpportunityRequest(GPSRecommendationRequest):
         le=120
     )
 
+class NotificationRequest(GPSOpportunityRequest):
+    user_id: str = "karolina"
 
 @app.post("/opportunities/gps")
 def gps_opportunities(
@@ -291,4 +294,31 @@ def gps_opportunities(
         "location": location,
         "count": len(results),
         "opportunities": results[:4]
+    }
+
+@app.post("/notifications/check")
+def check_notifications(
+    request: NotificationRequest
+):
+
+    location = get_gps_location(request)
+
+    opportunities = find_opportunities(
+        park=request.park,
+        area=location["area"],
+        completed=request.completed,
+        max_wait=request.max_wait,
+        max_walking=request.max_walking
+    )
+
+    notifications = notification_engine.evaluate(
+        opportunities=opportunities,
+        user_id=request.user_id
+    )
+
+    return {
+        "location": location,
+        "opportunities_found": len(opportunities),
+        "notifications_count": len(notifications),
+        "notifications": notifications
     }
