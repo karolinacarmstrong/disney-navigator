@@ -2,14 +2,29 @@ import heapq
 import math
 
 from data_loader import area_connections
-from area_normalization import normalize_area
+from area_registry import normalize_area
+
+
+def canonical_area(park, area):
+    """
+    Converts known area names to canonical IDs.
+
+    Unknown names are preserved to maintain
+    compatibility with existing graph tests.
+    """
+    canonical = normalize_area(park, area)
+
+    if canonical is not None:
+        return canonical
+
+    return area
 
 
 def build_graph(park):
     """
-    Builds the walking network for one Disney park.
-    Connections are directed unless both directions
-    are explicitly present in the CSV.
+    Builds a directed walking graph using canonical area IDs.
+
+    Connections are not automatically reversed.
     """
 
     graph = {}
@@ -20,12 +35,12 @@ def build_graph(park):
 
     for _, row in park_connections.iterrows():
 
-        start = normalize_area(
+        start = canonical_area(
             park,
             row["from_area"]
         )
 
-        end = normalize_area(
+        end = canonical_area(
             park,
             row["to_area"]
         )
@@ -51,13 +66,14 @@ def build_graph(park):
 
 def get_walking_time(park, current_area, target_area):
     """
-    Returns the shortest walking time using Dijkstra.
+    Calculates the shortest walking time using Dijkstra.
 
-    Returns None when no route exists.
+    Returns None when no route is available.
     """
 
-    start = normalize_area(park, current_area)
-    destination = normalize_area(park, target_area)
+    start = canonical_area(park, current_area)
+
+    destination = canonical_area(park, target_area)
 
     if start == destination:
         return 0
@@ -68,6 +84,7 @@ def get_walking_time(park, current_area, target_area):
         return None
 
     distances = {start: 0}
+
     queue = [(0, start)]
 
     while queue:
@@ -75,7 +92,8 @@ def get_walking_time(park, current_area, target_area):
         current_distance, current_node = heapq.heappop(queue)
 
         if current_distance > distances.get(
-            current_node, float("inf")
+            current_node,
+            float("inf")
         ):
             continue
 
@@ -87,7 +105,8 @@ def get_walking_time(park, current_area, target_area):
             new_distance = current_distance + walking_minutes
 
             if new_distance < distances.get(
-                neighbor, float("inf")
+                neighbor,
+                float("inf")
             ):
 
                 distances[neighbor] = new_distance
