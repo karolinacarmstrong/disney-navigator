@@ -256,3 +256,39 @@ def get_opportunities(request: OpportunityRequest):
         "count": len(results),
         "opportunities": results[:4]
     }
+
+class GPSOpportunityRequest(GPSRecommendationRequest):
+
+    max_wait: int = Field(
+        default=35,
+        ge=0,
+        le=300
+    )
+
+    max_walking: int = Field(
+        default=15,
+        ge=0,
+        le=120
+    )
+
+
+@app.post("/opportunities/gps")
+def gps_opportunities(
+    request: GPSOpportunityRequest
+):
+
+    location = get_gps_location(request)
+
+    results = find_opportunities(
+        park=request.park,
+        area=location["area"],
+        completed=request.completed,
+        max_wait=request.max_wait,
+        max_walking=request.max_walking
+    )
+
+    return {
+        "location": location,
+        "count": len(results),
+        "opportunities": results[:4]
+    }
