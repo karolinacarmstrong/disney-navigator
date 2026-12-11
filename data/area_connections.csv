@@ -52,3 +52,23 @@ AK,Asia,Theater in the Wild,5
 AK,Theater in the Wild,Asia,5
 AK,Discovery Island,Theater in the Wild,6
 AK,Theater in the Wild,Discovery Island,6
+HS,Hollywood Boulevard,Echo Lake,3
+HS,Echo Lake,Hollywood Boulevard,3
+HS,Hollywood Boulevard,Sunset Boulevard,4
+HS,Sunset Boulevard,Hollywood Boulevard,4
+HS,Hollywood Boulevard,Animation Courtyard,4
+HS,Animation Courtyard,Hollywood Boulevard,4
+HS,Echo Lake,Commissary Lane,3
+HS,Commissary Lane,Echo Lake,3
+HS,Commissary Lane,Grand Avenue,3
+HS,Grand Avenue,Commissary Lane,3
+HS,Grand Avenue,Galaxys Edge,4
+HS,Galaxys Edge,Grand Avenue,4
+HS,Echo Lake,Galaxys Edge,4
+HS,Galaxys Edge,Echo Lake,4
+HS,Galaxys Edge,Toy Story Land,2
+HS,Toy Story Land,Galaxys Edge,2
+HS,Toy Story Land,Animation Courtyard,5
+HS,Animation Courtyard,Toy Story Land,5
+HS,Animation Courtyard,Sunset Boulevard,4
+HS,Sunset Boulevard,Animation Courtyard,4
