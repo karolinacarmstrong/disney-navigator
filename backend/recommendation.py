@@ -195,6 +195,37 @@ def calculate_score(
 
     return round(score)
 
+def calculate_data_quality(wait, walking, item_type):
+
+    is_ride = item_type == "ride"
+
+    wait_available = wait is not None
+    walking_available = walking is not None
+
+    if is_ride:
+        available = int(wait_available) + int(walking_available)
+        total = 2
+    else:
+        available = int(walking_available)
+        total = 1
+
+    confidence = round(
+        available / total * 100
+    )
+
+    if confidence == 100:
+        level = "high"
+    elif confidence >= 50:
+        level = "medium"
+    else:
+        level = "low"
+
+    return {
+        "level": level,
+        "confidence": confidence,
+        "wait_available": wait_available if is_ride else None,
+        "walking_available": walking_available
+    }
 
 # ==========================================
 # COMPLETED EXPERIENCES
@@ -392,6 +423,11 @@ def build_recommendations(
             "park": park,
             "area": item["area"],
             "walking_minutes": walking,
+            "data_quality": calculate_data_quality(
+                wait,
+                walking,
+                category
+            ),
             "wait_time": (
                 wait_data.get("wait_time")
                 if category == "ride" and wait_data
