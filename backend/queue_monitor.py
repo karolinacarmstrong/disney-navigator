@@ -1,10 +1,10 @@
 import threading
-import time
 import logging
 
 from datetime import datetime, timezone
-from visit_monitor import evaluate_visits
+
 from queue_service import get_wait_times
+from visit_monitor import evaluate_visits
 
 
 logger = logging.getLogger(__name__)
@@ -17,6 +17,7 @@ class QueueMonitor:
         parks=None,
         interval_seconds=300
     ):
+
         self.parks = parks or [
             "AK",
             "EPCOT",
@@ -40,17 +41,11 @@ class QueueMonitor:
 
     def check_once(self):
         """
-        Consult Queue-Times once for each park.
-        New source updates are stored by queue_service.
+        Fetch each park once, then evaluate active visits.
         """
 
         results = {}
         park_waits = {}
-        waits = get_wait_times(
-            park,
-            record_history=True
-        )
-        park_waits[park] = waits
 
         for park in self.parks:
 
@@ -60,23 +55,28 @@ class QueueMonitor:
                     record_history=True
                 )
 
+                park_waits[park] = waits
+
                 new_updates = sum(
                     1
                     for ride in waits.values()
                     if ride.get("new_observation")
                 )
 
+                checked_at = datetime.now(
+                    timezone.utc
+                ).isoformat()
+
                 results[park] = {
-                    "checked_at": datetime.now(
-                        timezone.utc
-                    ).isoformat(),
+                    "checked_at": checked_at,
                     "attractions_received": len(waits),
                     "new_updates": new_updates
                 }
 
-                self.last_check[park] = results[park]["checked_at"]
+                self.last_check[park] = checked_at
 
             except Exception:
+
                 logger.exception(
                     "Queue monitoring failed for %s",
                     park
@@ -86,13 +86,20 @@ class QueueMonitor:
                     "error": "Monitoring failed"
                 }
 
+        # Evaluate visits only after all park data is fetched.
+        try:
+            visit_results = evaluate_visits(park_waits)
 
-        visit_results = evaluate_visits(
-            park_waits
-        )
+        except Exception:
+
+            logger.exception(
+                "Visitor evaluation failed"
+            )
+
+            visit_results = {}
 
         results["visits"] = visit_results
-        
+
         with self._lock:
             self.last_results = results
 
