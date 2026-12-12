@@ -1,28 +1,20 @@
 
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-
 import math
-
 from pydantic import BaseModel, Field, field_validator
-
 from datetime import datetime
-
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-
 from data_loader import attractions
 from models import RecommendationRequest
-
 from recommendation import recommend
 from recommendations import recommend_top
-
 from queue_service import get_wait_times
 from location_service import identify_area
-
 from opportunity_service import find_opportunities
-
 from notification_engine import notification_engine
+from queue_drop_service import find_queue_drops
 
 app = FastAPI(
     title="Disney Navigator API",
@@ -319,6 +311,32 @@ def check_notifications(
     return {
         "location": location,
         "opportunities_found": len(opportunities),
+        "notifications_count": len(notifications),
+        "notifications": notifications
+    }
+
+@app.post("/notifications/queue-drops")
+def check_queue_drop_notifications(
+    request: NotificationRequest
+):
+
+    location = get_gps_location(request)
+
+    drops = find_queue_drops(
+        park=request.park,
+        area=location["area"],
+        completed=request.completed,
+        max_walking=request.max_walking
+    )
+
+    notifications = notification_engine.evaluate_queue_drops(
+        opportunities=drops,
+        user_id=request.user_id
+    )
+
+    return {
+        "location": location,
+        "queue_updates_found": len(drops),
         "notifications_count": len(notifications),
         "notifications": notifications
     }
