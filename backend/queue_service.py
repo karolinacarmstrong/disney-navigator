@@ -1,5 +1,10 @@
-
 import requests
+from datetime import datetime, timezone
+
+from queue_history import (
+    save_wait,
+    get_previous_wait
+)
 
 PARK_IDS = {
     "EPCOT": 5,
@@ -9,50 +14,116 @@ PARK_IDS = {
 }
 
 
-def get_wait_times(park):
+def get_wait_times(park, record_history=False):
 
-    park_id = PARK_IDS.get(park.upper())
+    park = park.upper()
+    park_id = PARK_IDS.get(park)
 
-    if not park_id:
+    if park_id is None:
         return {}
 
-    url = f"https://queue-times.com/parks/{park_id}/queue_times.json"
+    url = (
+        f"https://queue-times.com/parks/"
+        f"{park_id}/queue_times.json"
+    )
 
     try:
-        response = requests.get(url, timeout=15)
-        response.raise_for_status()
+        response = requests.get(
+            url,
+            timeout=15
+        )
 
+        response.raise_for_status()
         data = response.json()
 
         waits = {}
+
+        def process_ride(ride, area):
+
+            name = ride["name"]
+            wait = ride.get("wait_time")
+            is_open = ride.get("is_open")
+            last_updated = ride.get("last_updated")
+
+            previous = None
+            wait_drop = None
+
+            if record_history:
+
+                previous = get_previous_wait(
+                    park,
+                    name
+                )
+
+                if (
+                    previous is not None
+                    and wait is not None
+                    and is_open is True
+                ):
+
+                    wait_drop = (
+                        previous["wait_time"] - wait
+                    )
+
+                save_wait(
+                    park=park,
+                    attraction=name,
+                    wait_time=wait,
+                    is_open=bool(is_open),
+                    observed_at=(
+                        datetime.now(
+                            timezone.utc
+                        ).isoformat()
+                    )
+                )
+
+            ride_data = {
+                "wait_time": wait,
+                "open": is_open,
+                "area": area,
+                "last_updated": last_updated
+            }
+
+            if record_history:
+                ride_data["previous_wait"] = (
+                    previous["wait_time"]
+                    if previous else None
+                )
+
+                ride_data["wait_drop"] = wait_drop
+
+            waits[name] = ride_data
 
         for land in data.get("lands", []):
 
             for ride in land.get("rides", []):
 
-                waits[ride["name"]] = {
-                    "wait_time": ride.get("wait_time"),
-                    "open": ride.get("is_open"),
-                    "area": land.get("name"),
-                    "last_updated": ride.get("last_updated")
-                }
+                process_ride(
+                    ride,
+                    land.get("name")
+                )
 
-        # Algumas atrações aparecem fora de uma land
         for ride in data.get("rides", []):
 
-            waits[ride["name"]] = {
-                "wait_time": ride.get("wait_time"),
-                "open": ride.get("is_open"),
-                "area": "Other",
-                "last_updated": ride.get("last_updated")
-            }
+            process_ride(
+                ride,
+                "Other"
+            )
 
         return waits
 
-    except requests.RequestException as e:
-        print(f"Queue-Times API error: {e}")
+    except requests.RequestException as error:
+
+        print(
+            f"Queue-Times API error: {error}"
+        )
+
         return {}
 
-    except (ValueError, KeyError) as e:
-        print(f"Data processing error: {e}")
+    except (ValueError, KeyError) as error:
+
+        print(
+            f"Queue-Times processing error: {error}"
+        )
+
         return {}
