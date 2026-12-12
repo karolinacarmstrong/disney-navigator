@@ -30,6 +30,8 @@ class NotificationEngine:
         notifications = []
 
         for opportunity in opportunities:
+            if not self.qualifies_for_notification(opportunity):
+                continue
 
             name = opportunity["name"]
             park = opportunity["park"]
@@ -89,6 +91,37 @@ class NotificationEngine:
             self.last_notifications[key] = current_time
 
         return notifications
+
+    def qualifies_for_notification(self, opportunity):
+        
+        priority = int(opportunity["priority"])
+        wait = float(opportunity["current_wait"])
+        walking = float(opportunity["walking_minutes"])
+
+        limits = {
+            1: {
+                "max_wait": 30,
+                "max_walking": 15
+            },
+            2: {
+                "max_wait": 25,
+                "max_walking": 10
+            },
+            3: {
+                "max_wait": 10,
+                "max_walking": 5
+            }
+        }
+
+        rule = limits.get(priority)
+
+        if rule is None:
+            return False
+
+        return (
+            wait <= rule["max_wait"]
+            and walking <= rule["max_walking"]
+        )
 
 
 notification_engine = NotificationEngine()
