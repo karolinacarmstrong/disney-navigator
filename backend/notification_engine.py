@@ -1,6 +1,11 @@
 from datetime import datetime, timedelta, timezone
 import math
 
+from notification_history import (
+    save_notification,
+    get_last_notification
+)
+
 
 class NotificationEngine:
 
@@ -16,10 +21,61 @@ class NotificationEngine:
     # ==========================================
 
     def to_utc(self, value):
+
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
 
         return value.astimezone(timezone.utc)
+
+    # ==========================================
+    # PERSISTENT COOLDOWN
+    # ==========================================
+
+    def is_in_cooldown(
+        self,
+        user_id,
+        park,
+        name,
+        current_time
+    ):
+
+        current_time = self.to_utc(current_time)
+
+        key = (user_id, park, name)
+
+        last_memory = self.last_notifications.get(key)
+
+        if last_memory is not None:
+
+            last_memory = self.to_utc(last_memory)
+
+            elapsed = current_time - last_memory
+
+            if timedelta(0) <= elapsed < self.cooldown:
+                return True
+
+        previous = get_last_notification(
+            user_id,
+            park,
+            name
+        )
+
+        if previous is None:
+            return False
+
+        try:
+            last_time = datetime.fromisoformat(
+                previous["notified_at"]
+            )
+
+            last_time = self.to_utc(last_time)
+
+        except (ValueError, TypeError):
+            return False
+
+        elapsed = current_time - last_time
+
+        return timedelta(0) <= elapsed < self.cooldown
 
     # ==========================================
     # PRIORITY FILTERS
@@ -87,7 +143,6 @@ class NotificationEngine:
             key = (user_id, park, name)
 
             previous_wait = self.previous_waits.get(key)
-            last_notification = self.last_notifications.get(key)
 
             first_detection = previous_wait is None
 
@@ -98,18 +153,18 @@ class NotificationEngine:
 
             should_notify = first_detection or significant_drop
 
-            if last_notification is not None:
-
-                last_notification = self.to_utc(last_notification)
-
-                elapsed = current_time - last_notification
-
-                if elapsed < self.cooldown:
-                    should_notify = False
-
+            # Update observed wait even when no alert is sent.
             self.previous_waits[key] = wait
 
             if not should_notify:
+                continue
+
+            if self.is_in_cooldown(
+                user_id,
+                park,
+                name,
+                current_time
+            ):
                 continue
 
             wait_display = int(wait)
@@ -130,9 +185,18 @@ class NotificationEngine:
                 "created_at": current_time.isoformat()
             }
 
-            notifications.append(notification)
+            save_notification(
+                user_id=user_id,
+                park=park,
+                attraction=name,
+                notification_type="ride_opportunity",
+                wait_time=wait_display,
+                notified_at=current_time
+            )
 
             self.last_notifications[key] = current_time
+
+            notifications.append(notification)
 
         return notifications
 
@@ -147,10 +211,7 @@ class NotificationEngine:
         current_time=None
     ):
         """
-        Evaluates significant queue reductions.
-
-        Only new and recent Queue-Times observations
-        can generate drop notifications.
+        Evaluate significant, recent queue reductions.
         """
 
         if current_time is None:
@@ -236,14 +297,13 @@ class NotificationEngine:
 
             key = (user_id, park, name)
 
-            last_notification = self.last_notifications.get(key)
-
-            if last_notification is not None:
-
-                last_notification = self.to_utc(last_notification)
-
-                if current_time - last_notification < self.cooldown:
-                    continue
+            if self.is_in_cooldown(
+                user_id,
+                park,
+                name,
+                current_time
+            ):
+                continue
 
             notification = {
                 "type": "queue_drop",
@@ -264,12 +324,20 @@ class NotificationEngine:
                 "created_at": current_time.isoformat()
             }
 
-            notifications.append(notification)
+            save_notification(
+                user_id=user_id,
+                park=park,
+                attraction=name,
+                notification_type="queue_drop",
+                wait_time=int(current_wait),
+                notified_at=current_time
+            )
 
             self.last_notifications[key] = current_time
+
+            notifications.append(notification)
 
         return notifications
 
 
-# Shared notification engine instance
 notification_engine = NotificationEngine()
