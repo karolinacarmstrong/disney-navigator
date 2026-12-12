@@ -15,6 +15,7 @@ from location_service import identify_area
 from opportunity_service import find_opportunities
 from notification_engine import notification_engine
 from queue_drop_service import find_queue_drops
+from queue_monitor import queue_monitor
 
 app = FastAPI(
     title="Disney Navigator API",
@@ -339,4 +340,34 @@ def check_queue_drop_notifications(
         "queue_updates_found": len(drops),
         "notifications_count": len(notifications),
         "notifications": notifications
+    }
+
+# ==========================================
+# QUEUE MONITOR CONTROL
+# ==========================================
+
+@app.get("/monitor/status")
+def monitor_status():
+    return queue_monitor.status()
+
+
+@app.post("/monitor/start")
+def monitor_start():
+
+    started = queue_monitor.start()
+
+    return {
+        "started": started,
+        "status": queue_monitor.status()
+    }
+
+
+@app.post("/monitor/stop")
+def monitor_stop():
+
+    queue_monitor.stop()
+
+    return {
+        "stopped": True,
+        "status": queue_monitor.status()
     }
