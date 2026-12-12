@@ -48,6 +48,8 @@ def get_wait_times(park, record_history=False):
             previous = None
             wait_drop = None
 
+                       new_observation = False
+
             if record_history:
 
                 previous = get_previous_wait(
@@ -55,44 +57,48 @@ def get_wait_times(park, record_history=False):
                     name
                 )
 
-                if (
-                    previous is not None
-                    and wait is not None
-                    and is_open is True
-                ):
-
-                    wait_drop = (
-                        previous["wait_time"] - wait
-                    )
-
-                save_wait(
+                new_observation = save_wait(
                     park=park,
                     attraction=name,
                     wait_time=wait,
                     is_open=bool(is_open),
-                    observed_at=(
-                        datetime.now(
-                            timezone.utc
-                        ).isoformat()
-                    )
+                    observed_at=datetime.now(
+                        timezone.utc
+                    ).isoformat(),
+                    source_updated_at=last_updated
                 )
 
-            ride_data = {
-                "wait_time": wait,
-                "open": is_open,
-                "area": area,
-                "last_updated": last_updated
-            }
+                if (
+                    new_observation
+                    and previous is not None
+                    and wait is not None
+                    and is_open is True
+                ):
+                    wait_drop = (
+                        previous["wait_time"] - wait
+                    )
+
 
             if record_history:
+
                 ride_data["previous_wait"] = (
                     previous["wait_time"]
-                    if previous else None
+                    if new_observation and previous
+                    else None
                 )
 
-                ride_data["wait_drop"] = wait_drop
+                ride_data["wait_drop"] = (
+                    wait_drop
+                    if new_observation
+                    else None
+                )
+
+                ride_data["new_observation"] = (
+                    new_observation
+                )
 
             waits[name] = ride_data
+            
 
         for land in data.get("lands", []):
 
