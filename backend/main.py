@@ -16,6 +16,13 @@ from opportunity_service import find_opportunities
 from notification_engine import notification_engine
 from queue_drop_service import find_queue_drops
 from queue_monitor import queue_monitor
+from visit_state import (
+    save_visit,
+    get_visit,
+    mark_completed,
+    get_connection,
+    utc_now
+)
 
 app = FastAPI(
     title="Disney Navigator API",
@@ -371,3 +378,139 @@ def monitor_stop():
         "stopped": True,
         "status": queue_monitor.status()
     }
+
+# ==========================================
+# VISITOR STATE MODELS
+# ==========================================
+
+class VisitRequest(BaseModel):
+    user_id: str = Field(min_length=1)
+    park: str
+    area: str
+    completed: list[str] = Field(default_factory=list)
+    notifications_enabled: bool = True
+    active: bool = True
+
+
+class CompletedRequest(BaseModel):
+    attraction: str = Field(min_length=1)
+
+
+class VisitLocationRequest(BaseModel):
+    park: str
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+    @field_validator("latitude", "longitude", mode="before")
+    @classmethod
+    def validate_finite_coordinates(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("GPS coordinates must be numeric.")
+
+        if isinstance(value, (int, float)) and not math.isfinite(value):
+            raise ValueError("GPS coordinates must be finite.")
+
+        return value
+
+# ==========================================
+# VISITOR STATE ENDPOINTS
+# ==========================================
+
+@app.post("/visits")
+def create_visit(request: VisitRequest):
+    try:
+        return save_visit(
+            user_id=request.user_id,
+            park=request.park,
+            area=request.area,
+            completed=request.completed,
+            notifications_enabled=request.notifications_enabled,
+            active=request.active
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+
+@app.get("/visits/{user_id}")
+def read_visit(user_id: str):
+    visit = get_visit(user_id)
+
+    if visit is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Visit not found"
+        )
+
+    return visit
+
+
+@app.post("/visits/{user_id}/completed")
+def complete_attraction(
+    user_id: str,
+    request: CompletedRequest
+):
+    try:
+        return mark_completed(
+            user_id,
+            request.attraction
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
+
+@app.post("/visits/{user_id}/location")
+def update_visit_location(
+    user_id: str,
+    request: VisitLocationRequest
+):
+    existing = get_visit(user_id)
+
+    if existing is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Visit not found"
+        )
+
+    location = get_gps_location(request)
+
+    try:
+        return save_visit(
+            user_id=user_id,
+            park=request.park,
+            area=location["area"],
+            latitude=request.latitude,
+            longitude=request.longitude,
+            completed=existing["completed"],
+            notifications_enabled=existing["notifications_enabled"],
+            active=existing["active"]
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+
+@app.post("/visits/{user_id}/stop")
+def stop_visit(user_id: str):
+    existing = get_visit(user_id)
+
+    if existing is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Visit not found"
+        )
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            UPDATE visit_state
+            SET active = 0,
+                updated_at = ?
+            WHERE user_id = ?
+            """,
+            (utc_now(), user_id)
+        )
+        connection.commit()
+
+    return get_visit(user_id)
