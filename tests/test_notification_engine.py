@@ -1,8 +1,19 @@
 from datetime import datetime, timedelta, timezone
-
+import pytest
+import notification_history
 from notification_engine import NotificationEngine
 
+@pytest.fixture(autouse=True)
+def isolated_notification_database(tmp_path, monkeypatch):
 
+    test_db = tmp_path / "notification_history_test.db"
+
+    monkeypatch.setattr(
+        notification_history,
+        "DB_PATH",
+        test_db
+    )
+    
 TEST_TIME = datetime(
     2026, 12, 12, 19, 0,
     tzinfo=timezone.utc
