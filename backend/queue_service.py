@@ -1,10 +1,8 @@
 import requests
 from datetime import datetime, timezone
 
-from queue_history import (
-    save_wait,
-    get_previous_wait
-)
+from queue_history import save_wait, get_previous_wait
+
 
 PARK_IDS = {
     "EPCOT": 5,
@@ -47,8 +45,7 @@ def get_wait_times(park, record_history=False):
 
             previous = None
             wait_drop = None
-
-                       new_observation = False
+            new_observation = False
 
             if record_history:
 
@@ -75,9 +72,15 @@ def get_wait_times(park, record_history=False):
                     and is_open is True
                 ):
                     wait_drop = (
-                        previous["wait_time"] - wait
+                        previous["wait_time"] - float(wait)
                     )
 
+            ride_data = {
+                "wait_time": wait,
+                "open": is_open,
+                "area": area,
+                "last_updated": last_updated
+            }
 
             if record_history:
 
@@ -98,8 +101,8 @@ def get_wait_times(park, record_history=False):
                 )
 
             waits[name] = ride_data
-            
 
+        # Attractions inside lands
         for land in data.get("lands", []):
 
             for ride in land.get("rides", []):
@@ -109,6 +112,7 @@ def get_wait_times(park, record_history=False):
                     land.get("name")
                 )
 
+        # Attractions outside lands
         for ride in data.get("rides", []):
 
             process_ride(
@@ -126,7 +130,7 @@ def get_wait_times(park, record_history=False):
 
         return {}
 
-    except (ValueError, KeyError) as error:
+    except (ValueError, KeyError, TypeError) as error:
 
         print(
             f"Queue-Times processing error: {error}"
