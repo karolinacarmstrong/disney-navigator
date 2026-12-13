@@ -235,15 +235,6 @@ class _NavigatorHomeState extends State<NavigatorHome>
   // TIME
   // ==========================================
 
-  String getCurrentTime() {
-    final now = DateTime.now();
-
-    final hour = now.hour.toString().padLeft(2, '0');
-    final minute = now.minute.toString().padLeft(2, '0');
-
-    return '$hour:$minute';
-  }
-
   // ==========================================
   // LOAD VISIT
   // ==========================================
@@ -526,7 +517,6 @@ class _NavigatorHomeState extends State<NavigatorHome>
             body: jsonEncode({
               'park': park,
               'area': area,
-              'current_time': getCurrentTime(),
               'completed': completed.toList(),
             }),
           )

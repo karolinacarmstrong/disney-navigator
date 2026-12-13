@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 import math
 from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from data_loader import attractions
@@ -105,7 +106,7 @@ class OpportunityRequest(BaseModel):
 def get_request_time(request):
     return (
         request.current_time
-        or datetime.now().strftime("%H:%M")
+        or datetime.now(ZoneInfo("America/New_York")).strftime("%H:%M")
     )
 
 
@@ -157,7 +158,7 @@ def next_activity(request: RecommendationRequest):
         request.park,
         request.area,
         request.completed,
-        request.current_time
+        get_request_time(request)
     )
 
 
@@ -179,7 +180,7 @@ def top_recommendations(
             request.park,
             request.area,
             request.completed,
-            request.current_time,
+            get_request_time(request),
             max_walking=max_walking
         )
 
@@ -187,7 +188,7 @@ def top_recommendations(
         request.park,
         request.area,
         request.completed,
-        request.current_time
+        get_request_time(request)
     )
 
 @app.get("/waits")
