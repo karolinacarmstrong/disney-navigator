@@ -32,7 +32,7 @@ def test_get_wait_times_uses_correct_park_url(monkeypatch):
 
     assert result == {}
     assert calls == [
-        ("https://queue-times.com/parks/5/queue_times.json", 15)
+        ("https://queue-times.com/parks/5/queue_times.json", 5)
     ]
 
 
@@ -228,3 +228,74 @@ def test_malformed_records_preserve_valid_rides(monkeypatch):
     assert list(result) == ["Ride"]
     assert result["Ride"]["wait_time"] == 0
     assert result["Ride"]["open"] is True
+
+
+@pytest.fixture
+def cache_api(monkeypatch):
+    tick = [0]
+    calls = []
+    stamp = datetime.now(timezone.utc).isoformat()
+    payload = {"rides": [{"name": "Ride", "wait_time": 10, "is_open": True, "last_updated": stamp}]}
+    response = [FakeResponse(payload)]
+    def fetch(url, timeout):
+        calls.append(url)
+        return response[0]
+    monkeypatch.setattr(qs, "monotonic", lambda: tick[0])
+    monkeypatch.setattr(qs.requests, "get", fetch)
+    return tick, calls, response
+
+
+def test_cache_reuses_and_isolates_parks(cache_api):
+    tick, calls, response = cache_api
+    first = qs.get_wait_times("MK")
+    first["Ride"]["wait_time"] = 999
+    assert qs.get_wait_times("MK")["Ride"]["wait_time"] == 10
+    assert len(calls) == 1
+    qs.get_wait_times("AK")
+    assert len(calls) == 2
+
+
+def test_cache_fallback_and_recovery(cache_api):
+    tick, calls, response = cache_api
+    qs.get_wait_times("MK")
+    tick[0] = 60
+    response[0] = FakeResponse(error=requests.HTTPError("offline"))
+    assert qs.get_wait_times("MK")["Ride"]["wait_time"] == 10
+    qs.get_wait_times("MK")
+    assert len(calls) == 2
+    tick[0] = 120
+    response[0] = FakeResponse({"rides": [{"name": "Ride", "wait_time": 30, "is_open": True, "last_updated": datetime.now(timezone.utc).isoformat()}]})
+    assert qs.get_wait_times("MK")["Ride"]["wait_time"] == 30
+
+
+def test_cache_rechecks_freshness(cache_api, monkeypatch):
+    qs.get_wait_times("MK")
+    monkeypatch.setattr(qs, "classify_freshness", lambda *a: "expired")
+    ride = qs.get_wait_times("MK")["Ride"]
+    assert ride["wait_time"] is None and ride["open"] is None
+
+
+def test_cache_failure_without_data(cache_api):
+    tick, calls, response = cache_api
+    response[0] = FakeResponse(error=requests.HTTPError("offline"))
+    assert qs.get_wait_times("MK") == {}
+    assert qs.get_wait_times("MK") == {}
+    assert len(calls) == 1
+
+
+def test_cache_history_after_read(cache_api, monkeypatch):
+    qs.get_wait_times("MK")
+    saved = iter([True, False])
+    monkeypatch.setattr(qs, "get_previous_wait", lambda *a: {"wait_time": 20})
+    monkeypatch.setattr(qs, "save_wait", lambda **kw: next(saved))
+    assert qs.get_wait_times("MK", True)["Ride"]["wait_drop"] == 10
+    assert qs.get_wait_times("MK", True)["Ride"]["wait_drop"] is None
+
+
+def test_cache_concurrent_requests(cache_api):
+    from concurrent.futures import ThreadPoolExecutor
+    tick, calls, response = cache_api
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(qs.get_wait_times, ["MK"] * 8))
+    assert len(calls) == 1
+    assert all(r["Ride"]["wait_time"] == 10 for r in results)

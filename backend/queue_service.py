@@ -1,4 +1,7 @@
 import requests
+from copy import deepcopy
+from threading import Lock
+from time import monotonic
 from datetime import datetime, timezone
 
 from queue_history import save_wait, get_previous_wait
@@ -30,7 +33,7 @@ def classify_freshness(value, now=None):
     return "expired"
 
 
-def get_wait_times(park, record_history=False):
+def _fetch_wait_times(park):
 
     park = park.upper()
     park_id = PARK_IDS.get(park)
@@ -46,7 +49,7 @@ def get_wait_times(park, record_history=False):
     try:
         response = requests.get(
             url,
-            timeout=15
+            timeout=5
         )
 
         response.raise_for_status()
@@ -59,7 +62,6 @@ def get_wait_times(park, record_history=False):
             return value if isinstance(value, list) else []
 
         waits = {}
-        now = datetime.now(timezone.utc)
 
         def process_ride(ride, area):
 
@@ -78,68 +80,12 @@ def get_wait_times(park, record_history=False):
             if type(is_open) is not bool:
                 is_open = None
 
-            freshness = classify_freshness(last_updated, now)
-            if freshness in ("expired", "unknown"):
-                wait = None
-                is_open = None
-
-            previous = None
-            wait_drop = None
-            new_observation = False
-
-            if record_history and freshness == "fresh" and isinstance(is_open, bool) and (wait is not None or is_open is False):
-
-                previous = get_previous_wait(
-                    park,
-                    name
-                )
-
-                new_observation = save_wait(
-                    park=park,
-                    attraction=name,
-                    wait_time=wait,
-                    is_open=bool(is_open),
-                    observed_at=datetime.now(
-                        timezone.utc
-                    ).isoformat(),
-                    source_updated_at=last_updated
-                )
-
-                if (
-                    new_observation
-                    and previous is not None
-                    and wait is not None
-                    and is_open is True
-                ):
-                    wait_drop = (
-                        previous["wait_time"] - float(wait)
-                    )
-
             ride_data = {
                 "wait_time": wait,
                 "open": is_open,
                 "area": area,
                 "last_updated": last_updated,
-                "freshness": freshness
             }
-
-            if record_history:
-
-                ride_data["previous_wait"] = (
-                    previous["wait_time"]
-                    if new_observation and previous
-                    else None
-                )
-
-                ride_data["wait_drop"] = (
-                    wait_drop
-                    if new_observation
-                    else None
-                )
-
-                ride_data["new_observation"] = (
-                    new_observation
-                )
 
             waits[name] = ride_data
 
@@ -181,3 +127,52 @@ def get_wait_times(park, record_history=False):
         )
 
         return {}
+
+CACHE_TTL = 60
+_cache = {}
+_last_attempt = {}
+_locks = {park: Lock() for park in PARK_IDS}
+
+
+def get_wait_times(park, record_history=False):
+    park = park.upper()
+    if park not in PARK_IDS:
+        return {}
+
+    with _locks[park]:
+        now_tick = monotonic()
+        if park not in _last_attempt or now_tick - _last_attempt[park] >= CACHE_TTL:
+            fetched = _fetch_wait_times(park)
+            _last_attempt[park] = monotonic()
+            if fetched:
+                _cache[park] = fetched
+
+        waits = deepcopy(_cache.get(park, {}))
+        now = datetime.now(timezone.utc)
+        for name, ride in waits.items():
+            freshness = classify_freshness(ride["last_updated"], now)
+            ride["freshness"] = freshness
+            if freshness in ("expired", "unknown"):
+                ride["wait_time"] = None
+                ride["open"] = None
+            if not record_history:
+                continue
+            wait = ride["wait_time"]
+            is_open = ride["open"]
+            previous = None
+            new_observation = False
+            if freshness == "fresh" and type(is_open) is bool and (wait is not None or is_open is False):
+                previous = get_previous_wait(park, name)
+                new_observation = save_wait(
+                    park=park, attraction=name, wait_time=wait,
+                    is_open=is_open, observed_at=now.isoformat(),
+                    source_updated_at=ride["last_updated"],
+                )
+            ride["new_observation"] = new_observation
+            ride["previous_wait"] = previous["wait_time"] if new_observation and previous else None
+            ride["wait_drop"] = (
+                previous["wait_time"] - float(wait)
+                if new_observation and previous is not None and wait is not None and is_open is True
+                else None
+            )
+        return waits
