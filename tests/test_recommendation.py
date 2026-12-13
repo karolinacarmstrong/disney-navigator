@@ -189,3 +189,82 @@ def test_ride_both_expected_components_missing():
 def test_missing_data_does_not_increase_ride_score():
     assert calculate_score(1, None, 0, "ride") <= calculate_score(1, 0, 0, "ride")
     assert calculate_score(1, 100, None, "ride") <= calculate_score(1, 100, 30, "ride")
+
+def test_queue_alias_jingle_cruise():
+    waits = {
+        "Jingle Cruise": {
+            "wait_time": 35,
+            "open": True
+        }
+    }
+
+    assert find_wait_data(
+        "Jungle Cruise", waits
+    ) == waits["Jingle Cruise"]
+
+
+def test_queue_alias_living_with_the_land():
+    waits = {
+        "Living with the Land – Glimmering Greenhouses": {
+            "wait_time": 30,
+            "open": True
+        }
+    }
+
+    assert find_wait_data(
+        "Living with the Land", waits
+    ) is not None
+
+
+def test_queue_alias_soarin():
+    waits = {
+        "Soarin' Across America": {
+            "wait_time": 35,
+            "open": True
+        }
+    }
+
+    assert find_wait_data(
+        "Soarin' Around the World", waits
+    ) is not None
+
+
+def test_queue_alias_tower_of_terror_trademark():
+    waits = {
+        "The Twilight Zone™ Tower of Terror": {
+            "wait_time": 90,
+            "open": True
+        }
+    }
+
+    assert find_wait_data(
+        "The Twilight Zone Tower of Terror", waits
+    ) is not None
+
+
+def test_queue_single_rider_does_not_replace_regular():
+    waits = {
+        "Test Track Presented by Chevrolet Single Rider": {
+            "wait_time": 0,
+            "open": True
+        },
+        "Test Track": {
+            "wait_time": 60,
+            "open": True
+        }
+    }
+
+    result = find_wait_data("Test Track", waits)
+
+    assert result["wait_time"] == 60
+
+
+def test_queue_single_rider_only_is_not_regular():
+    waits = {
+        "Test Track Presented by Chevrolet Single Rider": {
+            "wait_time": 0,
+            "open": True
+        }
+    }
+
+    assert find_wait_data("Test Track", waits) is None

@@ -246,7 +246,11 @@ def is_completed(name, completed):
 # ==========================================
 
 QUEUE_ALIASES = {
-    "thetwilightzonetowerofterror": "towerofterror"
+    "thetwilightzonetowerofterror": "towerofterror",
+    "jinglecruise": "junglecruise",
+    "livingwiththelandglimmeringgreenhouses": "livingwiththeland",
+    "soarinacrossamerica": "soarinaroundtheworld",
+    "thetwilightzonetmtowerofterror": "towerofterror",
 }
 
 
