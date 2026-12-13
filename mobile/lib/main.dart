@@ -404,9 +404,11 @@ class _NavigatorHomeState extends State<NavigatorHome>
         setState(() {
           currentPosition = position;
           locationMessage =
-              'Outside registered Disney park areas. '
-              'Use manual location for testing.';
+              'You are outside Walt Disney World. '
+              'Automatic park recommendations will activate '
+              'when you enter a supported park.';
         });
+
         return;
       }
 
