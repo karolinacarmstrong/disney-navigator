@@ -1,4 +1,6 @@
 ﻿import requests
+import pytest
+from datetime import datetime, timezone, timedelta
 import queue_service as qs
 
 
@@ -44,6 +46,7 @@ def test_get_wait_times_invalid_park_does_not_call_api(monkeypatch):
 
 
 def test_get_wait_times_extracts_rides_inside_lands(monkeypatch):
+    stamp = datetime.now(timezone.utc).isoformat()
     data = {
         "lands": [
             {
@@ -53,7 +56,7 @@ def test_get_wait_times_extracts_rides_inside_lands(monkeypatch):
                         "name": "Test Attraction",
                         "wait_time": 25,
                         "is_open": True,
-                        "last_updated": "2026-12-09T10:00:00"
+                        "last_updated": stamp
                     }
                 ]
             }
@@ -73,7 +76,8 @@ def test_get_wait_times_extracts_rides_inside_lands(monkeypatch):
         "wait_time": 25,
         "open": True,
         "area": "World Discovery",
-        "last_updated": "2026-12-09T10:00:00"
+        "last_updated": stamp,
+        "freshness": "fresh"
     }
 
 
@@ -99,7 +103,8 @@ def test_get_wait_times_extracts_rides_outside_lands(monkeypatch):
     result = qs.get_wait_times("MK")
 
     assert result["Outside Attraction"]["area"] == "Other"
-    assert result["Outside Attraction"]["wait_time"] == 10
+    assert result["Outside Attraction"]["wait_time"] is None
+    assert result["Outside Attraction"]["open"] is None
 
 
 def test_get_wait_times_handles_http_error(monkeypatch):
@@ -155,3 +160,32 @@ def test_get_wait_times_handles_missing_ride_name(monkeypatch):
     )
 
     assert qs.get_wait_times("EPCOT") == {}
+
+
+@pytest.mark.parametrize("minutes, expected", [(-3, "unknown"), (-1, "fresh"), (0, "fresh"), (10, "fresh"), (11, "stale"), (20, "stale"), (21, "expired")])
+def test_classify_freshness(minutes, expected):
+    now = datetime(2026, 12, 13, 18, tzinfo=timezone.utc)
+    stamp = (now - timedelta(minutes=minutes)).isoformat()
+    assert qs.classify_freshness(stamp, now) == expected
+
+
+@pytest.mark.parametrize("stamp", [None, "invalid", "2026-12-13T18:00:00"])
+def test_invalid_timestamp(stamp):
+    assert qs.classify_freshness(stamp) == "unknown"
+
+
+@pytest.mark.parametrize("minutes, expected", [(15, "stale"), (30, "expired")])
+def test_old_data_does_not_record_history(monkeypatch, minutes, expected):
+    stamp = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+    data = {"rides": [{"name": "Ride", "wait_time": 5, "is_open": False, "last_updated": stamp}]}
+    monkeypatch.setattr(qs.requests, "get", lambda *a, **kw: FakeResponse(data))
+    def forbidden(*a, **kw):
+        pytest.fail("Old data must not enter history")
+    monkeypatch.setattr(qs, "save_wait", forbidden)
+    monkeypatch.setattr(qs, "get_previous_wait", forbidden)
+    ride = qs.get_wait_times("MK", record_history=True)["Ride"]
+    assert ride["freshness"] == expected
+    assert ride["new_observation"] is False
+    assert ride["wait_drop"] is None
+    assert ride["open"] is (False if minutes == 15 else None)
+    assert ride["wait_time"] == (5 if minutes == 15 else None)

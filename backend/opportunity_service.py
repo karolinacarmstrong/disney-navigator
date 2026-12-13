@@ -71,6 +71,9 @@ def find_opportunities(
         if wait_data is None:
             continue
 
+        if wait_data.get("freshness", "fresh") != "fresh":
+            continue
+
         if wait_data.get("open") is not True:
             continue
 

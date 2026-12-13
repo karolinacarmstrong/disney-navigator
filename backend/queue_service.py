@@ -12,6 +12,24 @@ PARK_IDS = {
 }
 
 
+def classify_freshness(value, now=None):
+    now = now or datetime.now(timezone.utc)
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            return "unknown"
+        age = (now - stamp).total_seconds()
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return "unknown"
+    if age < -120:
+        return "unknown"
+    if age <= 600:
+        return "fresh"
+    if age <= 1200:
+        return "stale"
+    return "expired"
+
+
 def get_wait_times(park, record_history=False):
 
     park = park.upper()
@@ -35,6 +53,7 @@ def get_wait_times(park, record_history=False):
         data = response.json()
 
         waits = {}
+        now = datetime.now(timezone.utc)
 
         def process_ride(ride, area):
 
@@ -43,11 +62,16 @@ def get_wait_times(park, record_history=False):
             is_open = ride.get("is_open")
             last_updated = ride.get("last_updated")
 
+            freshness = classify_freshness(last_updated, now)
+            if freshness in ("expired", "unknown"):
+                wait = None
+                is_open = None
+
             previous = None
             wait_drop = None
             new_observation = False
 
-            if record_history:
+            if record_history and freshness == "fresh" and isinstance(is_open, bool):
 
                 previous = get_previous_wait(
                     park,
@@ -79,7 +103,8 @@ def get_wait_times(park, record_history=False):
                 "wait_time": wait,
                 "open": is_open,
                 "area": area,
-                "last_updated": last_updated
+                "last_updated": last_updated,
+                "freshness": freshness
             }
 
             if record_history:

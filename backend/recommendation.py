@@ -437,6 +437,9 @@ def build_recommendations(
                 f"{walking} minutes walking"
             )
 
+        if wait_data and wait_data.get("freshness") == "stale":
+            reasons.append("Queue data may be outdated")
+
         if wait is not None:
             reasons.append(
                 f"Queue score: {wait}/100"
