@@ -606,3 +606,28 @@ def read_visitor_notification(
         "notification_id": notification_id,
         "is_read": True
     }
+
+@app.get("/location/auto")
+def automatic_location(
+    latitude: float,
+    longitude: float
+):
+    parks = ["AK", "EPCOT", "HS", "MK"]
+
+    for park in parks:
+        location = identify_area(
+            park=park,
+            latitude=latitude,
+            longitude=longitude
+        )
+
+        if location is not None:
+            return {
+                "status": "success",
+                "location": location
+            }
+
+    raise HTTPException(
+        status_code=404,
+        detail="Location is outside registered park areas."
+    )
