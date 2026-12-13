@@ -16,9 +16,7 @@ class DisneyNavigatorApp extends StatelessWidget {
       title: 'Disney Navigator',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF246B8F),
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF246B8F)),
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFF5F8FA),
       ),
@@ -90,21 +88,34 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     'MK': 'Magic Kingdom',
   };
 
+  String selectedUser = 'karolina';
   String selectedPark = 'AK';
   String selectedArea = 'Discovery Island';
-  bool nearbyOnly = false;
 
+  bool nearbyOnly = false;
   bool loading = false;
+  bool visitLoading = false;
+  bool savingActivity = false;
+  bool visitReady = false;
+
   String? errorMessage;
+  String? visitMessage;
 
   List<dynamic> recommendations = [];
   final Set<String> completed = {};
 
+  int _requestVersion = 0;
+  int _visitorVersion = 0;
+
   @override
   void initState() {
     super.initState();
-    loadRecommendations();
+    initializeApp();
   }
+
+  // ==========================================
+  // TIME
+  // ==========================================
 
   String getCurrentTime() {
     final now = DateTime.now();
@@ -115,65 +126,285 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     return '$hour:$minute';
   }
 
+  // ==========================================
+  // AREA NORMALIZATION
+  // ==========================================
+
+  String? areaFromCanonicalId(String park, String? areaId) {
+    if (areaId == null) return null;
+
+    final aliases = <String, String>{
+      'AK_PANDORA': 'Pandora',
+      'AK_DISCOVERY_ISLAND': 'Discovery Island',
+      'AK_AFRICA': 'Africa',
+      'AK_ASIA': 'Asia',
+      'AK_OASIS': 'Oasis',
+      'AK_THEATER': 'Theater in the Wild',
+
+      'HS_HOLLYWOOD': 'Hollywood Boulevard',
+      'HS_ECHO_LAKE': 'Echo Lake',
+      'HS_COMMISSARY': 'Commissary Lane',
+      'HS_GRAND_AVENUE': 'Grand Avenue',
+      'HS_GALAXYS_EDGE': 'Galaxys Edge',
+      'HS_TOY_STORY': 'Toy Story Land',
+      'HS_ANIMATION': 'Animation Courtyard',
+      'HS_SUNSET': 'Sunset Boulevard',
+
+      'MK_MAIN_STREET': 'Main Street USA',
+      'MK_HUB': 'Hub',
+      'MK_ADVENTURELAND': 'Adventureland',
+      'MK_FRONTIERLAND': 'Frontierland',
+      'MK_LIBERTY_SQUARE': 'Liberty Square',
+      'MK_FANTASYLAND': 'Fantasyland',
+      'MK_TOMORROWLAND': 'Tomorrowland',
+
+      'EPCOT_CELEBRATION': 'World Celebration',
+      'EPCOT_DISCOVERY': 'World Discovery',
+      'EPCOT_NATURE': 'World Nature',
+      'EPCOT_MEXICO': 'Mexico',
+      'EPCOT_NORWAY': 'Norway',
+      'EPCOT_CHINA': 'China',
+      'EPCOT_GERMANY': 'Germany',
+      'EPCOT_ITALY': 'Italy',
+      'EPCOT_AMERICA': 'America',
+      'EPCOT_JAPAN': 'Japan',
+      'EPCOT_MOROCCO': 'Morocco',
+      'EPCOT_FRANCE': 'France',
+      'EPCOT_UK': 'United Kingdom',
+      'EPCOT_CANADA': 'Canada',
+    };
+
+    final area = aliases[areaId];
+
+    if (area != null && parkAreas[park]!.contains(area)) {
+      return area;
+    }
+
+    if (parkAreas[park]!.contains(areaId)) {
+      return areaId;
+    }
+
+    return null;
+  }
+
+  // ==========================================
+  // INITIALIZATION
+  // ==========================================
+
+  Future<void> initializeApp() async {
+    final version = ++_visitorVersion;
+
+    setState(() {
+      visitReady = false;
+      recommendations = [];
+      errorMessage = null;
+    });
+
+    final success = await loadVisit(version);
+
+    if (!mounted || version != _visitorVersion) return;
+
+    if (success) {
+      setState(() {
+        visitReady = true;
+      });
+
+      await loadRecommendations();
+    }
+  }
+
+  // ==========================================
+  // LOAD VISITOR STATE
+  // ==========================================
+
+  Future<bool> loadVisit(int version) async {
+    setState(() {
+      visitLoading = true;
+      visitMessage = null;
+    });
+
+    final user = selectedUser;
+
+    try {
+      final response = await http
+          .get(Uri.parse('$apiUrl/visits/$user'))
+          .timeout(const Duration(seconds: 15));
+
+      if (!mounted || version != _visitorVersion) {
+        return false;
+      }
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+
+        if (data is! Map<String, dynamic>) {
+          throw const FormatException('Unexpected visit response');
+        }
+
+        final savedCompleted = List<String>.from(data['completed'] ?? []);
+
+        final savedPark = data['park']?.toString();
+        final savedArea = data['area']?.toString();
+
+        setState(() {
+          completed
+            ..clear()
+            ..addAll(savedCompleted);
+
+          if (savedPark != null && parkAreas.containsKey(savedPark)) {
+            selectedPark = savedPark;
+
+            selectedArea =
+                areaFromCanonicalId(savedPark, savedArea) ??
+                parkAreas[savedPark]!.first;
+          }
+        });
+
+        return true;
+      }
+
+      if (response.statusCode == 404) {
+        return await createVisit(version, user);
+      }
+
+      setState(() {
+        visitMessage =
+            'Could not load saved progress. '
+            'HTTP ${response.statusCode}.';
+      });
+
+      return false;
+    } catch (error) {
+      if (mounted && version == _visitorVersion) {
+        setState(() {
+          visitMessage =
+              'Could not connect to saved visit. '
+              'Check that FastAPI is running.';
+        });
+      }
+
+      return false;
+    } finally {
+      if (mounted && version == _visitorVersion) {
+        setState(() {
+          visitLoading = false;
+        });
+      }
+    }
+  }
+
+  // ==========================================
+  // CREATE VISIT
+  // ==========================================
+
+  Future<bool> createVisit(int version, String user) async {
+    final response = await http
+        .post(
+          Uri.parse('$apiUrl/visits'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'user_id': user,
+            'park': selectedPark,
+            'area': selectedArea,
+            'completed': <String>[],
+            'notifications_enabled': true,
+            'active': true,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    if (!mounted || version != _visitorVersion) {
+      return false;
+    }
+
+    if (response.statusCode != 200) {
+      throw Exception('Could not create visit: ${response.statusCode}');
+    }
+
+    final data = jsonDecode(response.body);
+
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Unexpected visit response');
+    }
+
+    setState(() {
+      completed
+        ..clear()
+        ..addAll(List<String>.from(data['completed'] ?? []));
+    });
+
+    return true;
+  }
+
+  // ==========================================
+  // LOAD RECOMMENDATIONS
+  // ==========================================
+
   Future<void> loadRecommendations() async {
+    final version = ++_requestVersion;
+
+    final park = selectedPark;
+    final area = selectedArea;
+    final user = selectedUser;
+    final nearby = nearbyOnly;
+
     setState(() {
       loading = true;
       errorMessage = null;
     });
 
     try {
+      final uri = Uri.parse('$apiUrl/recommendations')
+          .replace(queryParameters: nearby ? {'max_walking': '10'} : null);
+
       final response = await http
           .post(
-            Uri.parse(
-              '$apiUrl/recommendations'
-              '${nearbyOnly ? '?max_walking=10' : ''}',
-            ),
-            headers: {
-              'Content-Type': 'application/json',
-            },
+            uri,
+            headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
-              'park': selectedPark,
-              'area': selectedArea,
+              'park': park,
+              'area': area,
               'current_time': getCurrentTime(),
               'completed': completed.toList(),
             }),
           )
           .timeout(const Duration(seconds: 20));
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+      if (!mounted || version != _requestVersion || user != selectedUser) {
+        return;
+      }
 
-        if (data is! List) {
-          throw const FormatException(
-            'Unexpected recommendation response',
-          );
-        }
-
-        if (!mounted) return;
-
-        setState(() {
-          recommendations = data;
-        });
-
-        if (!mounted) return;
-
-        setState(() {
-          recommendations = data;
-        });
-      } else {
+      if (response.statusCode != 200) {
         setState(() {
           errorMessage =
-              'API error: ${response.statusCode}';
+              'Recommendation request failed. '
+              'HTTP ${response.statusCode}.';
         });
+
+        return;
       }
+
+      final data = jsonDecode(response.body);
+
+      if (data is! List) {
+        throw const FormatException('Unexpected recommendation response');
+      }
+
+      setState(() {
+        recommendations = data;
+      });
     } catch (error) {
+      if (!mounted || version != _requestVersion) {
+        return;
+      }
+
       setState(() {
         errorMessage =
-            'Could not connect to Disney Navigator API. '
-            'Check that FastAPI is running.';
+            'Could not load recommendations. '
+            'Check the FastAPI connection.';
       });
     } finally {
-      if (mounted) {
+      if (mounted && version == _requestVersion) {
         setState(() {
           loading = false;
         });
@@ -181,49 +412,141 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     }
   }
 
+  // ==========================================
+  // CHANGE VISITOR
+  // ==========================================
+
+  Future<void> changeVisitor(String user) async {
+    if (user == selectedUser) return;
+
+    ++_requestVersion;
+
+    setState(() {
+      selectedUser = user;
+      selectedPark = 'AK';
+      selectedArea = 'Discovery Island';
+
+      completed.clear();
+      recommendations = [];
+
+      loading = false;
+      errorMessage = null;
+      visitMessage = null;
+      visitReady = false;
+    });
+
+    await initializeApp();
+  }
+
+  // ==========================================
+  // CHANGE PARK
+  // ==========================================
+
   void changePark(String park) {
+    ++_requestVersion;
+
     setState(() {
       selectedPark = park;
       selectedArea = parkAreas[park]!.first;
       recommendations = [];
-      completed.clear();
     });
 
     loadRecommendations();
   }
+
+  // ==========================================
+  // CHANGE AREA
+  // ==========================================
 
   void changeArea(String area) {
+    ++_requestVersion;
+
     setState(() {
       selectedArea = area;
+      recommendations = [];
     });
 
     loadRecommendations();
   }
 
-  void completeActivity(String name) {
+  // ==========================================
+  // COMPLETE ACTIVITY
+  // ==========================================
+
+  Future<void> completeActivity(String name) async {
+    if (savingActivity || !visitReady) return;
+
+    final user = selectedUser;
+    final version = _visitorVersion;
+
     setState(() {
-      completed.add(name);
+      savingActivity = true;
+      visitMessage = null;
     });
 
-    loadRecommendations();
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$apiUrl/visits/$user/completed'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'attraction': name}),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (!mounted || version != _visitorVersion || user != selectedUser) {
+        return;
+      }
+
+      if (response.statusCode != 200) {
+        throw Exception('Could not save activity');
+      }
+
+      final data = jsonDecode(response.body);
+
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Unexpected progress response');
+      }
+
+      setState(() {
+        completed
+          ..clear()
+          ..addAll(List<String>.from(data['completed'] ?? []));
+      });
+
+      await loadRecommendations();
+    } catch (error) {
+      if (mounted && version == _visitorVersion) {
+        setState(() {
+          visitMessage =
+              'Could not save your progress. '
+              'Please try again.';
+        });
+      }
+    } finally {
+      if (mounted && version == _visitorVersion) {
+        setState(() {
+          savingActivity = false;
+        });
+      }
+    }
   }
 
-  Widget buildRecommendationCard(
-    Map<String, dynamic> item,
-    int index,
-  ) {
+  // ==========================================
+  // RECOMMENDATION CARD
+  // ==========================================
+
+  Widget buildRecommendationCard(Map<String, dynamic> item, int index) {
     final name = item['name']?.toString() ?? 'Unknown';
     final category = item['category']?.toString() ?? '';
     final destinationArea = item['area']?.toString() ?? 'Unknown area';
+
     final score = item['score'];
     final walking = item['walking_minutes'];
     final wait = item['wait_time'];
-    final availability = 
-      item['availability']?.toString() ?? 'unknown';
 
-    final reasons = item['reasons'] is List
-        ? item['reasons'] as List
-        : [];
+    final availability = item['availability']?.toString() ?? 'unknown';
+
+    final reasons = item['reasons'] is List ? item['reasons'] as List : [];
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
@@ -235,10 +558,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
           children: [
             Text(
               '#${index + 1}  $name',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 8),
@@ -279,7 +599,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
               ),
             ],
 
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
 
             Row(
               children: [
@@ -288,17 +608,12 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                   size: 18,
                   color: Color(0xFF246B8F),
                 ),
+
                 const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Location: $destinationArea',
-                    style: const TextStyle(
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
+
+                Expanded(child: Text('Location: $destinationArea')),
               ],
-            ),            
+            ),
 
             const SizedBox(height: 12),
 
@@ -307,32 +622,20 @@ class _NavigatorHomeState extends State<NavigatorHome> {
               runSpacing: 8,
               children: [
                 Chip(
-                  avatar: const Icon(
-                    Icons.directions_walk,
-                    size: 18,
-                  ),
+                  avatar: const Icon(Icons.directions_walk, size: 18),
                   label: Text(
-                    walking == null
-                        ? 'Walk unknown'
-                        : '$walking min walk',
+                    walking == null ? 'Walk unknown' : '$walking min walk',
                   ),
                 ),
 
                 Chip(
-                  avatar: const Icon(
-                    Icons.schedule,
-                    size: 18,
-                  ),
+                  avatar: const Icon(Icons.schedule, size: 18),
                   label: Text(
-                    wait == null
-                        ? 'Wait unavailable'
-                        : '$wait min wait',
+                    wait == null ? 'Wait unavailable' : '$wait min wait',
                   ),
                 ),
 
-                Chip(
-                  label: Text('Score: $score'),
-                ),
+                Chip(label: Text('Score: $score')),
               ],
             ),
 
@@ -349,7 +652,9 @@ class _NavigatorHomeState extends State<NavigatorHome> {
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.icon(
-                onPressed: () => completeActivity(name),
+                onPressed: savingActivity || !visitReady
+                    ? null
+                    : () => completeActivity(name),
                 icon: const Icon(Icons.check),
                 label: const Text('Mark completed'),
               ),
@@ -359,6 +664,10 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       ),
     );
   }
+
+  // ==========================================
+  // MAIN INTERFACE
+  // ==========================================
 
   @override
   Widget build(BuildContext context) {
@@ -372,7 +681,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
         actions: [
           IconButton(
             tooltip: 'Refresh recommendations',
-            onPressed: loading ? null : loadRecommendations,
+            onPressed: loading || !visitReady ? null : loadRecommendations,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -386,10 +695,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
             children: [
               const Text(
                 'Your park companion',
-                style: TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
               ),
 
               const SizedBox(height: 8),
@@ -401,7 +707,32 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
               const SizedBox(height: 24),
 
+              // VISITOR SELECTOR
               DropdownButtonFormField<String>(
+                key: ValueKey(selectedUser),
+                initialValue: selectedUser,
+                decoration: const InputDecoration(
+                  labelText: 'Visitor',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'karolina', child: Text('Karolina')),
+                  DropdownMenuItem(value: 'roger', child: Text('Roger')),
+                ],
+                onChanged: visitLoading
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          changeVisitor(value);
+                        }
+                      },
+              ),
+
+              const SizedBox(height: 16),
+
+              // PARK SELECTOR
+              DropdownButtonFormField<String>(
+                key: ValueKey('park_$selectedUser'),
                 initialValue: selectedPark,
                 decoration: const InputDecoration(
                   labelText: 'Select park',
@@ -413,37 +744,43 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                     child: Text(entry.value),
                   );
                 }).toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    changePark(value);
-                  }
-                },
+                onChanged: visitLoading
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          changePark(value);
+                        }
+                      },
               ),
 
               const SizedBox(height: 16),
 
+              // AREA SELECTOR
               DropdownButtonFormField<String>(
-                key: ValueKey(selectedPark),
+                key: ValueKey('${selectedUser}_$selectedPark'),
                 initialValue: selectedArea,
                 decoration: const InputDecoration(
                   labelText: 'Current area',
                   border: OutlineInputBorder(),
                 ),
-                items: parkAreas[selectedPark]!.map((area) {
-                  return DropdownMenuItem(
-                    value: area,
-                    child: Text(area),
-                  );
-                }).toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    changeArea(value);
-                  }
-                },
+                items: parkAreas[selectedPark]!
+                    .map(
+                      (area) =>
+                          DropdownMenuItem(value: area, child: Text(area)),
+                    )
+                    .toList(),
+                onChanged: visitLoading
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          changeArea(value);
+                        }
+                      },
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
 
+              // NEARBY FILTER
               SwitchListTile(
                 title: const Text('Nearby only'),
                 subtitle: const Text(
@@ -461,18 +798,31 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
               const SizedBox(height: 12),
 
+              if (visitLoading) ...[
+                const LinearProgressIndicator(),
+                const SizedBox(height: 12),
+              ],
+
+              if (visitMessage != null) ...[
+                Card(
+                  color: const Color(0xFFFFF3CD),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(visitMessage!),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               FilledButton.icon(
-                onPressed: loading ? null : loadRecommendations,
+                onPressed: loading || !visitReady ? null : loadRecommendations,
                 icon: const Icon(Icons.auto_awesome),
                 label: const Text('Find best activities'),
               ),
 
               const SizedBox(height: 24),
 
-              if (loading)
-                const Center(
-                  child: CircularProgressIndicator(),
-                ),
+              if (loading) const Center(child: CircularProgressIndicator()),
 
               if (errorMessage != null)
                 Card(
@@ -483,27 +833,20 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                   ),
                 ),
 
-              if (!loading && errorMessage == null) ...[
+              if (!loading && errorMessage == null && visitReady) ...[
                 const Text(
                   'Top recommendations',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
 
                 const SizedBox(height: 16),
 
                 if (recommendations.isEmpty)
-                  const Text(
-                    'No recommendations available right now.',
-                  ),
+                  const Text('No recommendations available right now.'),
 
                 for (int i = 0; i < recommendations.length; i++)
                   buildRecommendationCard(
-                    Map<String, dynamic>.from(
-                      recommendations[i],
-                    ),
+                    Map<String, dynamic>.from(recommendations[i]),
                     i,
                   ),
               ],
@@ -512,19 +855,14 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
               Text(
                 'Completed activities: ${completed.length}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
 
               const SizedBox(height: 12),
 
               for (final name in completed)
                 ListTile(
-                  leading: const Icon(
-                    Icons.check_circle,
-                    color: Colors.green,
-                  ),
+                  leading: const Icon(Icons.check_circle, color: Colors.green),
                   title: Text(name),
                 ),
             ],
