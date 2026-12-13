@@ -1,5 +1,5 @@
 from area_graph import build_graph
-from area_registry import load_registry
+from area_registry import load_registry, get_routable_areas
 
 PARKS = ["AK", "EPCOT", "HS", "MK"]
 
@@ -38,13 +38,16 @@ for park in PARKS:
         ]
     )
 
+    navigable = get_routable_areas(park)
     graph_nodes = set(graph)
 
-    missing = registered - graph_nodes
+    missing = navigable - graph_nodes
 
     print(f"Areas registered: {len(registered)}")
     print(f"Areas in graph: {len(graph_nodes)}")
 
+    print(f"Routable areas: {len(navigable)}")
+    print(f"Excluded areas: {sorted(registered - navigable)}")
     print("\nAREAS MISSING FROM GRAPH:")
     for area in sorted(missing):
         print(f"  - {area}")
@@ -65,9 +68,9 @@ for park in PARKS:
 
     print("\nUNREACHABLE AREAS:")
 
-    for start in sorted(registered):
+    for start in sorted(navigable):
         accessible = reachable(graph, start)
-        unreachable = registered - accessible
+        unreachable = navigable - accessible
 
         if unreachable:
             print(

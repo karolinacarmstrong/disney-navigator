@@ -54,3 +54,10 @@ def get_area_name(park, area_id):
         return None
 
     return rows.iloc[0]["display_name"]
+
+
+def get_routable_areas(park):
+    registry = load_registry()
+    active = registry["active"].astype(str).str.lower() == "true"
+    routable = registry["routable"].astype(str).str.lower() == "true"
+    return set(registry.loc[(registry["park"] == park) & active & routable, "area_id"])

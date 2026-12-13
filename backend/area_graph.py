@@ -2,22 +2,12 @@ import heapq
 import math
 
 from data_loader import area_connections
-from area_registry import normalize_area
+from area_registry import normalize_area, get_routable_areas
 
 
 def canonical_area(park, area):
-    """
-    Converts known area names to canonical IDs.
-
-    Unknown names are preserved to maintain
-    compatibility with existing graph tests.
-    """
-    canonical = normalize_area(park, area)
-
-    if canonical is not None:
-        return canonical
-
-    return area
+    """Resolve registered area names; unknown names return None."""
+    return normalize_area(park, area)
 
 
 def build_graph(park):
@@ -28,6 +18,7 @@ def build_graph(park):
     """
 
     graph = {}
+    routable = get_routable_areas(park)
 
     park_connections = area_connections[
         area_connections["park"] == park
@@ -45,12 +36,15 @@ def build_graph(park):
             row["to_area"]
         )
 
+        if start not in routable or end not in routable or start == end:
+            continue
+
         try:
             minutes = float(row["walking_minutes"])
         except (ValueError, TypeError):
             continue
 
-        if not math.isfinite(minutes) or minutes < 0:
+        if not math.isfinite(minutes) or minutes <= 0:
             continue
 
         graph.setdefault(start, {})
@@ -74,6 +68,10 @@ def get_walking_time(park, current_area, target_area):
     start = canonical_area(park, current_area)
 
     destination = canonical_area(park, target_area)
+
+    routable = get_routable_areas(park)
+    if start not in routable or destination not in routable:
+        return None
 
     if start == destination:
         return 0

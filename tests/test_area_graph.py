@@ -42,35 +42,35 @@ def test_direct_connection(monkeypatch):
 
 def test_finds_shortest_path(monkeypatch):
     set_connections(monkeypatch, [
-        ("MK", "A", "B", 5),
-        ("MK", "B", "D", 5),
-        ("MK", "A", "C", 3),
-        ("MK", "C", "D", 2),
+        ("MK", "Adventureland", "Frontierland", 5),
+        ("MK", "Frontierland", "Tomorrowland", 5),
+        ("MK", "Adventureland", "Fantasyland", 3),
+        ("MK", "Fantasyland", "Tomorrowland", 2),
     ])
 
-    result = area_graph.get_walking_time("MK", "A", "D")
+    result = area_graph.get_walking_time("MK", "Adventureland", "Tomorrowland")
 
     assert result == 5
 
 
 def test_returns_none_when_no_route_exists(monkeypatch):
     set_connections(monkeypatch, [
-        ("MK", "A", "B", 5),
-        ("MK", "C", "D", 3),
+        ("MK", "Adventureland", "Frontierland", 5),
+        ("MK", "Fantasyland", "Tomorrowland", 3),
     ])
 
-    result = area_graph.get_walking_time("MK", "A", "D")
+    result = area_graph.get_walking_time("MK", "Adventureland", "Tomorrowland")
 
     assert result is None
 
 
 def test_connections_are_directional(monkeypatch):
     set_connections(monkeypatch, [
-        ("MK", "A", "B", 5),
+        ("MK", "Adventureland", "Frontierland", 5),
     ])
 
-    forward = area_graph.get_walking_time("MK", "A", "B")
-    backward = area_graph.get_walking_time("MK", "B", "A")
+    forward = area_graph.get_walking_time("MK", "Adventureland", "Frontierland")
+    backward = area_graph.get_walking_time("MK", "Frontierland", "Adventureland")
 
     assert forward == 5
     assert backward is None
@@ -78,55 +78,92 @@ def test_connections_are_directional(monkeypatch):
 
 def test_ignores_negative_and_invalid_weights(monkeypatch):
     set_connections(monkeypatch, [
-        ("MK", "A", "B", -5),
-        ("MK", "A", "B", "invalid"),
-        ("MK", "A", "C", 4),
-        ("MK", "C", "B", 3),
+        ("MK", "Adventureland", "Frontierland", -5),
+        ("MK", "Adventureland", "Frontierland", "invalid"),
+        ("MK", "Adventureland", "Fantasyland", 4),
+        ("MK", "Fantasyland", "Frontierland", 3),
     ])
 
-    result = area_graph.get_walking_time("MK", "A", "B")
+    result = area_graph.get_walking_time("MK", "Adventureland", "Frontierland")
 
     assert result == 7
 
 
 def test_does_not_mix_park_connections(monkeypatch):
     set_connections(monkeypatch, [
-        ("MK", "A", "B", 5),
-        ("AK", "A", "B", 2),
+        ("MK", "Adventureland", "Frontierland", 5),
+        ("AK", "Africa", "Asia", 2),
     ])
 
-    result = area_graph.get_walking_time("MK", "A", "B")
+    result = area_graph.get_walking_time("MK", "Adventureland", "Frontierland")
 
     assert result == 5
 
 
 def test_rounds_fractional_walking_time_up(monkeypatch):
     set_connections(monkeypatch, [
-        ("MK", "A", "B", 2.8),
+        ("MK", "Adventureland", "Frontierland", 2.8),
     ])
 
-    result = area_graph.get_walking_time("MK", "A", "B")
+    result = area_graph.get_walking_time("MK", "Adventureland", "Frontierland")
 
     assert result == 3
 
 
 def test_ignores_connections_from_other_parks(monkeypatch):
     set_connections(monkeypatch, [
-        ("AK", "A", "B", 2),
+        ("AK", "Africa", "Asia", 2),
     ])
 
-    result = area_graph.get_walking_time("MK", "A", "B")
+    result = area_graph.get_walking_time("MK", "Adventureland", "Frontierland")
 
     assert result is None
 
 def test_skips_outdated_queue_entries(monkeypatch):
     set_connections(monkeypatch, [
-        ("MK", "A", "B", 10),
-        ("MK", "A", "C", 1),
-        ("MK", "C", "B", 1),
-        ("MK", "B", "D", 1),
+        ("MK", "Adventureland", "Frontierland", 10),
+        ("MK", "Adventureland", "Fantasyland", 1),
+        ("MK", "Fantasyland", "Frontierland", 1),
+        ("MK", "Frontierland", "Tomorrowland", 1),
     ])
 
-    result = area_graph.get_walking_time("MK", "A", "Z")
+    result = area_graph.get_walking_time("MK", "Adventureland", "Z")
 
     assert result is None
+
+
+def test_unknown_same_area():
+    assert area_graph.get_walking_time("MK", "unknown", "unknown") is None
+
+
+def test_event_center_excluded(monkeypatch):
+    set_connections(monkeypatch, [("EPCOT", "Canada", "Event Center", 2)])
+    assert area_graph.canonical_area("EPCOT", "Event Center") == "EPCOT_EVENT_CENTER"
+    assert area_graph.build_graph("EPCOT") == {}
+    assert area_graph.get_walking_time("EPCOT", "Event Center", "Event Center") is None
+
+
+def test_invalid_edges(monkeypatch):
+    set_connections(monkeypatch, [
+        ("MK", "Adventureland", "unknown", 2),
+        ("MK", "Adventureland", "Frontierland", 0),
+        ("MK", "Adventureland", "Frontierland", float("inf")),
+        ("MK", "Adventureland", "Adventureland", 2),
+    ])
+    assert area_graph.build_graph("MK") == {}
+
+
+@pytest.mark.parametrize("park", ["AK", "EPCOT", "HS", "MK"])
+def test_real_graph_connectivity(park):
+    graph = area_graph.build_graph(park)
+    assert set(graph) == area_graph.get_routable_areas(park)
+    for start in graph:
+        visited = {start}
+        pending = [start]
+        while pending:
+            for end in graph[pending.pop()]:
+                if end not in visited:
+                    visited.add(end)
+                    pending.append(end)
+        assert visited == set(graph)
+        assert all(start in graph[end] for end in graph[start])
