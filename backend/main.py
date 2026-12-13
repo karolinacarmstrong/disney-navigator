@@ -189,7 +189,7 @@ def top_recommendations(
         request.completed,
         request.current_time
     )
-    
+
 @app.get("/waits")
 def waits(park: str):
     return get_wait_times(park)
