@@ -27,11 +27,20 @@ from notification_history import (
     get_notifications,
     mark_notification_read
 )
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title="Disney Navigator API",
     description="Personalized recommendations for Disney parks.",
     version="1.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept"],
 )
 
 @app.exception_handler(RequestValidationError)
