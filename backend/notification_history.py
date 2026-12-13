@@ -25,6 +25,20 @@ def get_connection():
             notified_at TEXT NOT NULL
         )
     """)
+    
+    columns = {
+        row[1]
+        for row in connection.execute(
+            "PRAGMA table_info(notification_history)"
+        )
+    }
+
+    if "read_at" not in columns:
+        connection.execute("""
+            ALTER TABLE notification_history
+            ADD COLUMN read_at TEXT
+        """)
+
 
     connection.execute("""
         CREATE INDEX IF NOT EXISTS idx_notification_lookup
@@ -117,3 +131,85 @@ def get_last_notification(
         "wait_time": row[1],
         "notified_at": row[2]
     }
+
+def get_notifications(user_id, unread_only=False, limit=50):
+    limit = max(1, min(int(limit), 100))
+
+    query = """
+        SELECT
+            id,
+            park,
+            attraction,
+            notification_type,
+            wait_time,
+            notified_at,
+            read_at
+        FROM notification_history
+        WHERE user_id = ?
+    """
+
+    parameters = [user_id]
+
+    if unread_only:
+        query += " AND read_at IS NULL"
+
+    query += """
+        ORDER BY notified_at DESC, id DESC
+        LIMIT ?
+    """
+
+    parameters.append(limit)
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            query,
+            parameters
+        ).fetchall()
+
+    return [
+        {
+            "id": row[0],
+            "park": row[1],
+            "name": row[2],
+            "type": row[3],
+            "wait_time": row[4],
+            "created_at": row[5],
+            "read_at": row[6],
+            "is_read": row[6] is not None
+        }
+        for row in rows
+    ]
+
+
+def mark_notification_read(user_id, notification_id):
+    read_at = datetime.now(timezone.utc).isoformat()
+
+    with get_connection() as connection:
+        cursor = connection.execute("""
+            UPDATE notification_history
+            SET read_at = ?
+            WHERE id = ?
+              AND user_id = ?
+              AND read_at IS NULL
+        """, (
+            read_at,
+            notification_id,
+            user_id
+        ))
+
+        connection.commit()
+
+        if cursor.rowcount == 0:
+            row = connection.execute("""
+                SELECT id
+                FROM notification_history
+                WHERE id = ?
+                  AND user_id = ?
+            """, (
+                notification_id,
+                user_id
+            )).fetchone()
+
+            return row is not None
+
+    return True

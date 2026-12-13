@@ -23,6 +23,10 @@ from visit_state import (
     get_connection,
     utc_now
 )
+from notification_history import (
+    get_notifications,
+    mark_notification_read
+)
 
 app = FastAPI(
     title="Disney Navigator API",
@@ -514,3 +518,64 @@ def stop_visit(user_id: str):
         connection.commit()
 
     return get_visit(user_id)
+
+# ==========================================
+# VISITOR NOTIFICATIONS
+# ==========================================
+
+@app.get("/visits/{user_id}/notifications")
+def list_visitor_notifications(
+    user_id: str,
+    unread_only: bool = False,
+    limit: int = 50
+):
+    visit = get_visit(user_id)
+
+    if visit is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Visit not found"
+        )
+
+    notifications = get_notifications(
+        user_id=user_id,
+        unread_only=unread_only,
+        limit=limit
+    )
+
+    return {
+        "user_id": user_id,
+        "count": len(notifications),
+        "notifications": notifications
+    }
+
+
+@app.post("/visits/{user_id}/notifications/{notification_id}/read")
+def read_visitor_notification(
+    user_id: str,
+    notification_id: int
+):
+    visit = get_visit(user_id)
+
+    if visit is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Visit not found"
+        )
+
+    success = mark_notification_read(
+        user_id,
+        notification_id
+    )
+
+    if not success:
+        raise HTTPException(
+            status_code=404,
+            detail="Notification not found"
+        )
+
+    return {
+        "user_id": user_id,
+        "notification_id": notification_id,
+        "is_read": True
+    }
