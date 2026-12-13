@@ -52,15 +52,31 @@ def get_wait_times(park, record_history=False):
         response.raise_for_status()
         data = response.json()
 
+        if not isinstance(data, dict):
+            return {}
+
+        def records(value):
+            return value if isinstance(value, list) else []
+
         waits = {}
         now = datetime.now(timezone.utc)
 
         def process_ride(ride, area):
 
-            name = ride["name"]
+            if not isinstance(ride, dict):
+                return
+            name = ride.get("name")
+            if not isinstance(name, str) or not name.strip():
+                return
+            name = name.strip()
             wait = ride.get("wait_time")
             is_open = ride.get("is_open")
             last_updated = ride.get("last_updated")
+
+            if type(wait) is not int or wait < 0:
+                wait = None
+            if type(is_open) is not bool:
+                is_open = None
 
             freshness = classify_freshness(last_updated, now)
             if freshness in ("expired", "unknown"):
@@ -71,7 +87,7 @@ def get_wait_times(park, record_history=False):
             wait_drop = None
             new_observation = False
 
-            if record_history and freshness == "fresh" and isinstance(is_open, bool):
+            if record_history and freshness == "fresh" and isinstance(is_open, bool) and (wait is not None or is_open is False):
 
                 previous = get_previous_wait(
                     park,
@@ -128,9 +144,12 @@ def get_wait_times(park, record_history=False):
             waits[name] = ride_data
 
         # Attractions inside lands
-        for land in data.get("lands", []):
+        for land in records(data.get("lands")):
 
-            for ride in land.get("rides", []):
+            if not isinstance(land, dict):
+                continue
+
+            for ride in records(land.get("rides")):
 
                 process_ride(
                     ride,
@@ -138,7 +157,7 @@ def get_wait_times(park, record_history=False):
                 )
 
         # Attractions outside lands
-        for ride in data.get("rides", []):
+        for ride in records(data.get("rides")):
 
             process_ride(
                 ride,

@@ -189,3 +189,42 @@ def test_old_data_does_not_record_history(monkeypatch, minutes, expected):
     assert ride["wait_drop"] is None
     assert ride["open"] is (False if minutes == 15 else None)
     assert ride["wait_time"] == (5 if minutes == 15 else None)
+
+
+@pytest.mark.parametrize("value", [-1, None, "15", True, 2.5, {}, float("nan")])
+def test_invalid_wait_is_unknown(monkeypatch, value):
+    stamp = datetime.now(timezone.utc).isoformat()
+    data = {"rides": [{"name": "Ride", "wait_time": value, "is_open": True, "last_updated": stamp}]}
+    monkeypatch.setattr(qs.requests, "get", lambda *a, **kw: FakeResponse(data))
+    monkeypatch.setattr(qs, "save_wait", lambda **kw: pytest.fail("Invalid wait entered history"))
+    result = qs.get_wait_times("MK", record_history=True)["Ride"]
+    assert result["wait_time"] is None
+    assert result["open"] is True
+    assert result["new_observation"] is False
+
+
+@pytest.mark.parametrize("value", [None, "false", 0, 1])
+def test_invalid_open_is_unknown(monkeypatch, value):
+    stamp = datetime.now(timezone.utc).isoformat()
+    data = {"rides": [{"name": "Ride", "wait_time": 0, "is_open": value, "last_updated": stamp}]}
+    monkeypatch.setattr(qs.requests, "get", lambda *a, **kw: FakeResponse(data))
+    result = qs.get_wait_times("MK")["Ride"]
+    assert result["open"] is None
+    assert result["wait_time"] == 0
+
+
+@pytest.mark.parametrize("data", [None, [], "invalid", 42])
+def test_invalid_root(monkeypatch, data):
+    monkeypatch.setattr(qs.requests, "get", lambda *a, **kw: FakeResponse(data))
+    assert qs.get_wait_times("MK") == {}
+
+
+def test_malformed_records_preserve_valid_rides(monkeypatch):
+    stamp = datetime.now(timezone.utc).isoformat()
+    good = {"name": "Ride", "wait_time": 0, "is_open": True, "last_updated": stamp}
+    data = {"lands": [None, {"rides": None}, {"rides": [None, {}, {"name": 4}, {"name": " "}, good]}], "rides": {"bad": True}}
+    monkeypatch.setattr(qs.requests, "get", lambda *a, **kw: FakeResponse(data))
+    result = qs.get_wait_times("MK")
+    assert list(result) == ["Ride"]
+    assert result["Ride"]["wait_time"] == 0
+    assert result["Ride"]["open"] is True
