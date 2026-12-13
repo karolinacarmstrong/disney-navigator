@@ -368,20 +368,25 @@ def build_recommendations(
             continue
 
         wait = None
+        wait_data = None
 
-        if category == "ride":
+        # Check Queue-Times for rides and special experiences.
+        if category in ("ride", "special"):
 
             wait_data = find_wait_data(
                 name,
                 waits
             )
 
-            if wait_data is not None:
+            # Exclude experiences explicitly marked as closed.
+            if (
+                wait_data is not None
+                and wait_data.get("open") is False
+            ):
+                continue
 
-                # Do not recommend explicitly closed rides.
-                if wait_data.get("open") is False:
-                    continue
-
+            # Only rides use queue time in the scoring.
+            if category == "ride" and wait_data is not None:
                 wait = wait_time_score(
                     wait_data.get("wait_time")
                 )
@@ -434,6 +439,14 @@ def build_recommendations(
                 else None
             ),
             "score": score,
+                        "availability": (
+                "unknown"
+                if wait_data is None
+                else "open"
+                if wait_data.get("open") is True
+                else "unknown"
+            ),
+            
             "reasons": reasons
         })
 
@@ -698,9 +711,9 @@ def recommend_top(
     area,
     completed,
     current_time,
-    limit=4
+    limit=4,
+    max_walking=None
 ):
-
     results = build_recommendations(
         park,
         area,
@@ -708,9 +721,23 @@ def recommend_top(
         current_time
     )
 
+    # Filter all recommendations before selecting Top 4.
+    if max_walking is not None:
+        results = [
+            item
+            for item in results
+            if (
+                item.get("walking_minutes") is not None
+                and item["walking_minutes"] <= max_walking
+            )
+        ]
+
     top = results[:limit]
 
-    for rank, item in enumerate(top, start=1):
-        item["rank"] = rank
-
-    return top
+    return [
+        {
+            **item,
+            "rank": index
+        }
+        for index, item in enumerate(top, start=1)
+    ]
