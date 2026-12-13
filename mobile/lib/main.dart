@@ -439,6 +439,32 @@ class _NavigatorHomeState extends State<NavigatorHome>
         throw Exception('Unknown area');
       }
 
+      // Save verified GPS location to the visitor database.
+      if (visitReady) {
+        final saveResponse = await http
+            .post(
+              Uri.parse('$apiUrl/visits/$visitId/location'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'park': park,
+                'latitude': position.latitude,
+                'longitude': position.longitude,
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+
+        if (saveResponse.statusCode != 200) {
+          throw Exception(
+            'Could not save GPS location: '
+            '${saveResponse.statusCode}',
+          );
+        }
+      }
+
+      if (!mounted || !automaticLocation || version != _locationVersion) {
+        return;
+      }
+
       final changed = selectedPark != park || selectedArea != area;
 
       setState(() {
