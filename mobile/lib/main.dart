@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
 void main() {
@@ -35,12 +35,7 @@ class NavigatorHome extends StatefulWidget {
 
 class _NavigatorHomeState extends State<NavigatorHome> {
   static const String apiUrl = 'http://127.0.0.1:8000';
-  bool automaticLocation = true;
-  bool locationLoading = false;
-
-  String? locationMessage;
-
-  Position? currentPosition;
+  static const String visitId = 'karolina';
 
   final Map<String, List<String>> parkAreas = {
     'AK': [
@@ -95,29 +90,88 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     'MK': 'Magic Kingdom',
   };
 
-  final String selectedUser = 'karolina';
+  final Map<String, String> canonicalAreas = {
+    'AK_OASIS': 'Oasis',
+    'AK_DISCOVERY_ISLAND': 'Discovery Island',
+    'AK_PANDORA': 'Pandora',
+    'AK_AFRICA': 'Africa',
+    'AK_ASIA': 'Asia',
+    'AK_THEATER': 'Theater in the Wild',
+    'HS_HOLLYWOOD': 'Hollywood Boulevard',
+    'HS_ECHO_LAKE': 'Echo Lake',
+    'HS_COMMISSARY': 'Commissary Lane',
+    'HS_GRAND_AVENUE': 'Grand Avenue',
+    'HS_GALAXYS_EDGE': 'Galaxys Edge',
+    'HS_TOY_STORY': 'Toy Story Land',
+    'HS_ANIMATION': 'Animation Courtyard',
+    'HS_SUNSET': 'Sunset Boulevard',
+    'MK_MAIN_STREET': 'Main Street USA',
+    'MK_HUB': 'Hub',
+    'MK_ADVENTURELAND': 'Adventureland',
+    'MK_FRONTIERLAND': 'Frontierland',
+    'MK_LIBERTY_SQUARE': 'Liberty Square',
+    'MK_FANTASYLAND': 'Fantasyland',
+    'MK_TOMORROWLAND': 'Tomorrowland',
+    'EPCOT_CELEBRATION': 'World Celebration',
+    'EPCOT_DISCOVERY': 'World Discovery',
+    'EPCOT_NATURE': 'World Nature',
+    'EPCOT_MEXICO': 'Mexico',
+    'EPCOT_NORWAY': 'Norway',
+    'EPCOT_CHINA': 'China',
+    'EPCOT_GERMANY': 'Germany',
+    'EPCOT_ITALY': 'Italy',
+    'EPCOT_AMERICA': 'America',
+    'EPCOT_JAPAN': 'Japan',
+    'EPCOT_MOROCCO': 'Morocco',
+    'EPCOT_FRANCE': 'France',
+    'EPCOT_UK': 'United Kingdom',
+    'EPCOT_CANADA': 'Canada',
+  };
+
   String selectedPark = 'AK';
   String selectedArea = 'Discovery Island';
 
+  bool automaticLocation = true;
   bool nearbyOnly = false;
   bool loading = false;
+  bool locationLoading = false;
   bool visitLoading = false;
   bool savingActivity = false;
   bool visitReady = false;
 
   String? errorMessage;
+  String? locationMessage;
   String? visitMessage;
+
+  Position? currentPosition;
 
   List<dynamic> recommendations = [];
   final Set<String> completed = {};
 
   int _requestVersion = 0;
-  int _visitorVersion = 0;
 
   @override
   void initState() {
     super.initState();
     initializeApp();
+  }
+
+  // ==========================================
+  // INITIALIZATION
+  // ==========================================
+
+  Future<void> initializeApp() async {
+    await loadVisit();
+
+    if (!mounted) return;
+
+    if (visitReady) {
+      await loadRecommendations();
+    }
+
+    if (automaticLocation) {
+      await updateAutomaticLocation();
+    }
   }
 
   // ==========================================
@@ -134,169 +188,65 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   }
 
   // ==========================================
-  // AREA NORMALIZATION
+  // LOAD VISIT
   // ==========================================
 
-  String? areaFromCanonicalId(String park, String? areaId) {
-    if (areaId == null) return null;
-
-    final aliases = <String, String>{
-      'AK_PANDORA': 'Pandora',
-      'AK_DISCOVERY_ISLAND': 'Discovery Island',
-      'AK_AFRICA': 'Africa',
-      'AK_ASIA': 'Asia',
-      'AK_OASIS': 'Oasis',
-      'AK_THEATER': 'Theater in the Wild',
-
-      'HS_HOLLYWOOD': 'Hollywood Boulevard',
-      'HS_ECHO_LAKE': 'Echo Lake',
-      'HS_COMMISSARY': 'Commissary Lane',
-      'HS_GRAND_AVENUE': 'Grand Avenue',
-      'HS_GALAXYS_EDGE': 'Galaxys Edge',
-      'HS_TOY_STORY': 'Toy Story Land',
-      'HS_ANIMATION': 'Animation Courtyard',
-      'HS_SUNSET': 'Sunset Boulevard',
-
-      'MK_MAIN_STREET': 'Main Street USA',
-      'MK_HUB': 'Hub',
-      'MK_ADVENTURELAND': 'Adventureland',
-      'MK_FRONTIERLAND': 'Frontierland',
-      'MK_LIBERTY_SQUARE': 'Liberty Square',
-      'MK_FANTASYLAND': 'Fantasyland',
-      'MK_TOMORROWLAND': 'Tomorrowland',
-
-      'EPCOT_CELEBRATION': 'World Celebration',
-      'EPCOT_DISCOVERY': 'World Discovery',
-      'EPCOT_NATURE': 'World Nature',
-      'EPCOT_MEXICO': 'Mexico',
-      'EPCOT_NORWAY': 'Norway',
-      'EPCOT_CHINA': 'China',
-      'EPCOT_GERMANY': 'Germany',
-      'EPCOT_ITALY': 'Italy',
-      'EPCOT_AMERICA': 'America',
-      'EPCOT_JAPAN': 'Japan',
-      'EPCOT_MOROCCO': 'Morocco',
-      'EPCOT_FRANCE': 'France',
-      'EPCOT_UK': 'United Kingdom',
-      'EPCOT_CANADA': 'Canada',
-    };
-
-    final area = aliases[areaId];
-
-    if (area != null && parkAreas[park]!.contains(area)) {
-      return area;
-    }
-
-    if (parkAreas[park]!.contains(areaId)) {
-      return areaId;
-    }
-
-    return null;
-  }
-
-  // ==========================================
-  // INITIALIZATION
-  // ==========================================
-
-  Future<void> initializeApp() async {
-    final version = ++_visitorVersion;
-
-    setState(() {
-      visitReady = false;
-      recommendations = [];
-      errorMessage = null;
-    });
-
-    final success = await loadVisit(version);
-
-    if (!mounted || version != _visitorVersion) return;
-
-    if (success) {
-      setState(() {
-        visitReady = true;
-      });
-
-      await loadRecommendations();
-    }
-
-    if (automaticLocation) {
-      await updateAutomaticLocation();
-    }
-  }
-
-  // ==========================================
-  // LOAD VISITOR STATE
-  // ==========================================
-
-  Future<bool> loadVisit(int version) async {
+  Future<void> loadVisit() async {
     setState(() {
       visitLoading = true;
       visitMessage = null;
     });
 
-    final user = selectedUser;
-
     try {
       final response = await http
-          .get(Uri.parse('$apiUrl/visits/$user'))
+          .get(Uri.parse('$apiUrl/visits/$visitId'))
           .timeout(const Duration(seconds: 15));
 
-      if (!mounted || version != _visitorVersion) {
-        return false;
-      }
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-
-        if (data is! Map<String, dynamic>) {
-          throw const FormatException('Unexpected visit response');
-        }
-
-        final savedCompleted = List<String>.from(data['completed'] ?? []);
-
-        final savedPark = data['park']?.toString();
-        final savedArea = data['area']?.toString();
-
-        setState(() {
-          completed
-            ..clear()
-            ..addAll(savedCompleted);
-
-          if (savedPark != null && parkAreas.containsKey(savedPark)) {
-            selectedPark = savedPark;
-
-            selectedArea =
-                areaFromCanonicalId(savedPark, savedArea) ??
-                parkAreas[savedPark]!.first;
-          }
-        });
-
-        return true;
-      }
+      if (!mounted) return;
 
       if (response.statusCode == 404) {
-        return await createVisit(version, user);
+        await createVisit();
+        return;
       }
+
+      if (response.statusCode != 200) {
+        throw Exception('Could not load visit');
+      }
+
+      final data = jsonDecode(response.body);
+
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Unexpected visit response');
+      }
+
+      final savedPark = data['park']?.toString();
+      final savedArea = data['area']?.toString();
 
       setState(() {
+        completed
+          ..clear()
+          ..addAll(List<String>.from(data['completed'] ?? []));
+
+        if (savedPark != null && parkAreas.containsKey(savedPark)) {
+          selectedPark = savedPark;
+
+          selectedArea =
+              canonicalAreas[savedArea] ?? parkAreas[savedPark]!.first;
+        }
+
+        visitReady = true;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        visitReady = false;
         visitMessage =
             'Could not load saved progress. '
-            'HTTP ${response.statusCode}.';
+            'Check that FastAPI is running.';
       });
-
-      return false;
-    } catch (error) {
-      if (mounted && version == _visitorVersion) {
-        setState(() {
-          visitMessage =
-              'Could not connect to saved visit. '
-              'Check that FastAPI is running.';
-        });
-      }
-
-      return false;
     } finally {
-      if (mounted && version == _visitorVersion) {
+      if (mounted) {
         setState(() {
           visitLoading = false;
         });
@@ -308,13 +258,13 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   // CREATE VISIT
   // ==========================================
 
-  Future<bool> createVisit(int version, String user) async {
+  Future<void> createVisit() async {
     final response = await http
         .post(
           Uri.parse('$apiUrl/visits'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
-            'user_id': user,
+            'user_id': visitId,
             'park': selectedPark,
             'area': selectedArea,
             'completed': <String>[],
@@ -324,28 +274,20 @@ class _NavigatorHomeState extends State<NavigatorHome> {
         )
         .timeout(const Duration(seconds: 15));
 
-    if (!mounted || version != _visitorVersion) {
-      return false;
-    }
+    if (!mounted) return;
 
     if (response.statusCode != 200) {
-      throw Exception('Could not create visit: ${response.statusCode}');
-    }
-
-    final data = jsonDecode(response.body);
-
-    if (data is! Map<String, dynamic>) {
-      throw const FormatException('Unexpected visit response');
+      throw Exception('Could not create visit');
     }
 
     setState(() {
-      completed
-        ..clear()
-        ..addAll(List<String>.from(data['completed'] ?? []));
+      visitReady = true;
     });
-
-    return true;
   }
+
+  // ==========================================
+  // GPS
+  // ==========================================
 
   Future<void> updateAutomaticLocation() async {
     if (!automaticLocation || locationLoading) return;
@@ -356,13 +298,13 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     });
 
     try {
-      bool enabled = await Geolocator.isLocationServiceEnabled();
+      final enabled = await Geolocator.isLocationServiceEnabled();
 
       if (!enabled) {
-        throw Exception('Location services are disabled.');
+        throw Exception('Location services disabled');
       }
 
-      LocationPermission permission = await Geolocator.checkPermission();
+      var permission = await Geolocator.checkPermission();
 
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
@@ -370,7 +312,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        throw Exception('Location permission was denied.');
+        throw Exception('Location permission denied');
       }
 
       final position = await Geolocator.getCurrentPosition(
@@ -389,14 +331,15 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
       final response = await http.get(uri).timeout(const Duration(seconds: 15));
 
-      if (!mounted) return;
+      if (!mounted || !automaticLocation) return;
 
       if (response.statusCode == 404) {
         setState(() {
           currentPosition = position;
-          locationMessage = 'You are outside the registered Disney parks.';
+          locationMessage =
+              'Outside registered Disney park areas. '
+              'Use manual location for testing.';
         });
-
         return;
       }
 
@@ -405,6 +348,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       }
 
       final data = jsonDecode(response.body);
+
       final location = data['location'];
 
       final park = location['park']?.toString();
@@ -414,22 +358,22 @@ class _NavigatorHomeState extends State<NavigatorHome> {
         throw Exception('Unknown park');
       }
 
-      final area = areaFromCanonicalId(park, areaId);
+      final area = canonicalAreas[areaId];
 
-      if (area == null) {
-        throw Exception('Could not identify the park area');
+      if (area == null || !parkAreas[park]!.contains(area)) {
+        throw Exception('Unknown area');
       }
 
-      final locationChanged = selectedPark != park || selectedArea != area;
+      final changed = selectedPark != park || selectedArea != area;
 
       setState(() {
         currentPosition = position;
         selectedPark = park;
         selectedArea = area;
-        locationMessage = 'Location updated automatically.';
+        locationMessage = 'GPS: ${parkNames[park]} - $area';
       });
 
-      if (locationChanged) {
+      if (changed && visitReady) {
         await loadRecommendations();
       }
     } catch (error) {
@@ -438,7 +382,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       setState(() {
         locationMessage =
             'Automatic location unavailable. '
-            'You can use manual location instead.';
+            'You can use manual location.';
       });
     } finally {
       if (mounted) {
@@ -450,7 +394,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   }
 
   // ==========================================
-  // LOAD RECOMMENDATIONS
+  // RECOMMENDATIONS
   // ==========================================
 
   Future<void> loadRecommendations() async {
@@ -458,8 +402,6 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
     final park = selectedPark;
     final area = selectedArea;
-    final user = selectedUser;
-    final nearby = nearbyOnly;
 
     setState(() {
       loading = true;
@@ -468,7 +410,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
     try {
       final uri = Uri.parse('$apiUrl/recommendations')
-          .replace(queryParameters: nearby ? {'max_walking': '10'} : null);
+          .replace(queryParameters: nearbyOnly ? {'max_walking': '10'} : null);
 
       final response = await http
           .post(
@@ -483,18 +425,10 @@ class _NavigatorHomeState extends State<NavigatorHome> {
           )
           .timeout(const Duration(seconds: 20));
 
-      if (!mounted || version != _requestVersion || user != selectedUser) {
-        return;
-      }
+      if (!mounted || version != _requestVersion) return;
 
       if (response.statusCode != 200) {
-        setState(() {
-          errorMessage =
-              'Recommendation request failed. '
-              'HTTP ${response.statusCode}.';
-        });
-
-        return;
+        throw Exception('API error ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
@@ -507,9 +441,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
         recommendations = data;
       });
     } catch (error) {
-      if (!mounted || version != _requestVersion) {
-        return;
-      }
+      if (!mounted || version != _requestVersion) return;
 
       setState(() {
         errorMessage =
@@ -526,39 +458,14 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   }
 
   // ==========================================
-  // CHANGE VISITOR
-  // ==========================================
-
-  Future<void> changeVisitor(String user) async {
-    if (user == selectedUser) return;
-
-    ++_requestVersion;
-
-    setState(() {
-      selectedUser = user;
-      selectedPark = 'AK';
-      selectedArea = 'Discovery Island';
-
-      completed.clear();
-      recommendations = [];
-
-      loading = false;
-      errorMessage = null;
-      visitMessage = null;
-      visitReady = false;
-    });
-
-    await initializeApp();
-  }
-
-  // ==========================================
-  // CHANGE PARK
+  // MANUAL LOCATION
   // ==========================================
 
   void changePark(String park) {
     ++_requestVersion;
 
     setState(() {
+      automaticLocation = false;
       selectedPark = park;
       selectedArea = parkAreas[park]!.first;
       recommendations = [];
@@ -567,14 +474,11 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     loadRecommendations();
   }
 
-  // ==========================================
-  // CHANGE AREA
-  // ==========================================
-
   void changeArea(String area) {
     ++_requestVersion;
 
     setState(() {
+      automaticLocation = false;
       selectedArea = area;
       recommendations = [];
     });
@@ -583,14 +487,11 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   }
 
   // ==========================================
-  // COMPLETE ACTIVITY
+  // COMPLETED ACTIVITIES
   // ==========================================
 
   Future<void> completeActivity(String name) async {
     if (savingActivity || !visitReady) return;
-
-    final user = selectedUser;
-    final version = _visitorVersion;
 
     setState(() {
       savingActivity = true;
@@ -600,15 +501,11 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     try {
       final response = await http
           .post(
-            Uri.parse('$apiUrl/visits/$user/completed'),
+            Uri.parse('$apiUrl/visits/$visitId/completed'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({'attraction': name}),
           )
           .timeout(const Duration(seconds: 15));
-
-      if (!mounted || version != _visitorVersion || user != selectedUser) {
-        return;
-      }
 
       if (response.statusCode != 200) {
         throw Exception('Could not save activity');
@@ -616,9 +513,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
       final data = jsonDecode(response.body);
 
-      if (data is! Map<String, dynamic>) {
-        throw const FormatException('Unexpected progress response');
-      }
+      if (!mounted) return;
 
       setState(() {
         completed
@@ -628,15 +523,13 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
       await loadRecommendations();
     } catch (error) {
-      if (mounted && version == _visitorVersion) {
-        setState(() {
-          visitMessage =
-              'Could not save your progress. '
-              'Please try again.';
-        });
-      }
+      if (!mounted) return;
+
+      setState(() {
+        visitMessage = 'Could not save your progress.';
+      });
     } finally {
-      if (mounted && version == _visitorVersion) {
+      if (mounted) {
         setState(() {
           savingActivity = false;
         });
@@ -658,18 +551,25 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     final wait = item['wait_time'];
 
     final availability = item['availability']?.toString() ?? 'unknown';
-    final availabilityVerified = category == 'character'
-        ? item['data_quality']?['availability_verified'] == true
-        : availability == 'open';
+
+    final dataQuality = item['data_quality'];
+
+    bool availabilityVerified = false;
+
+    if (category == 'character' && dataQuality is Map) {
+      availabilityVerified = dataQuality['availability_verified'] == true;
+    } else {
+      availabilityVerified = availability == 'open';
+    }
 
     final reasons = item['reasons'] is List
         ? (item['reasons'] as List)
-            .where(
-              (reason) =>
-                  reason.toString().toLowerCase() !=
-                  'availability not verified',
-            )
-            .toList()
+              .where(
+                (reason) =>
+                    reason.toString().toLowerCase() !=
+                    'availability not verified',
+              )
+              .toList()
         : [];
 
     return Card(
@@ -681,7 +581,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '#${index + 1}  $name',
+              '#${index + 1} $name',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
 
@@ -696,9 +596,8 @@ class _NavigatorHomeState extends State<NavigatorHome> {
             ),
 
             if (category == 'ride' ||
-              category == 'special' ||
-              category == 'character') ...[
-
+                category == 'special' ||
+                category == 'character') ...[
               const SizedBox(height: 8),
 
               Row(
@@ -708,17 +607,15 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                         ? Icons.check_circle_outline
                         : Icons.help_outline,
                     size: 18,
-                    color: availability == 'open'
-                        ? Colors.green
-                        : Colors.orange,
+                    color: availabilityVerified ? Colors.green : Colors.orange,
                   ),
 
                   const SizedBox(width: 6),
 
                   Expanded(
                     child: Text(
-                      availability == 'open'
-                          ? 'Reported open'
+                      availabilityVerified
+                          ? 'Available according to data'
                           : 'Availability not verified',
                     ),
                   ),
@@ -860,16 +757,18 @@ class _NavigatorHomeState extends State<NavigatorHome> {
               const SizedBox(height: 12),
 
               OutlinedButton.icon(
-                onPressed: locationLoading ? null : updateAutomaticLocation,
+                onPressed: locationLoading || !automaticLocation
+                    ? null
+                    : updateAutomaticLocation,
                 icon: const Icon(Icons.my_location),
                 label: const Text('Update my location'),
               ),
 
               const SizedBox(height: 24),
-              
-              // PARK SELECTOR
+
+              // MANUAL PARK
               DropdownButtonFormField<String>(
-                key: ValueKey('park_$selectedUser'),
+                key: ValueKey('park_$selectedPark'),
                 initialValue: selectedPark,
                 decoration: const InputDecoration(
                   labelText: 'Select park',
@@ -881,20 +780,18 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                     child: Text(entry.value),
                   );
                 }).toList(),
-                onChanged: visitLoading
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          changePark(value);
-                        }
-                      },
+                onChanged: (value) {
+                  if (value != null) {
+                    changePark(value);
+                  }
+                },
               ),
 
               const SizedBox(height: 16),
 
-              // AREA SELECTOR
+              // MANUAL AREA
               DropdownButtonFormField<String>(
-                key: ValueKey('${selectedUser}_$selectedPark'),
+                key: ValueKey('${selectedPark}_$selectedArea'),
                 initialValue: selectedArea,
                 decoration: const InputDecoration(
                   labelText: 'Current area',
@@ -906,18 +803,15 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                           DropdownMenuItem(value: area, child: Text(area)),
                     )
                     .toList(),
-                onChanged: visitLoading
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          changeArea(value);
-                        }
-                      },
+                onChanged: (value) {
+                  if (value != null) {
+                    changeArea(value);
+                  }
+                },
               ),
 
               const SizedBox(height: 20),
 
-              // NEARBY FILTER
               SwitchListTile(
                 title: const Text('Nearby only'),
                 subtitle: const Text(
