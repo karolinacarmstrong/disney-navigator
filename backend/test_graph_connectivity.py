@@ -65,9 +65,9 @@ for park in PARKS:
 
     print("\nUNREACHABLE AREAS:")
 
-    for start in sorted(graph_nodes):
+    for start in sorted(registered):
         accessible = reachable(graph, start)
-        unreachable = graph_nodes - accessible
+        unreachable = registered - accessible
 
         if unreachable:
             print(
