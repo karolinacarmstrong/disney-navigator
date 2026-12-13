@@ -246,11 +246,27 @@ def is_completed(name, completed):
 # ==========================================
 
 QUEUE_ALIASES = {
+    # Existing aliases
     "thetwilightzonetowerofterror": "towerofterror",
+    "thetwilightzonetmtowerofterror": "towerofterror",
     "jinglecruise": "junglecruise",
     "livingwiththelandglimmeringgreenhouses": "livingwiththeland",
     "soarinacrossamerica": "soarinaroundtheworld",
-    "thetwilightzonetmtowerofterror": "towerofterror",
+
+    # EPCOT
+    "meetbeloveddisneypalsatmickeyfriends": "meetmickeyfriends",
+    "disneyandpixarshortfilmfestival": "disneypixarshortfilmfestival",
+
+    # Magic Kingdom
+    "meetmickeyattownsquaretheater": "townsquaretheater",
+
+    # Hollywood Studios
+    "vacationfunanoriginalanimatedshortwithmickeyminnie": "vacationfun",
+    "meetdisneystarsatredcarpetdreams": "meetmickeyandminnieatredcarpetdreams",
+
+    # Animal Kingdom
+    "theoasisexhibits": "oasisexhibits",
+    "meetfavoritedisneypalsatadventurersoutpost": "adventurersoutpost",
 }
 
 
@@ -745,3 +761,49 @@ def recommend_top(
         }
         for index, item in enumerate(top, start=1)
     ]
+
+def test_queue_aliases_from_live_audit():
+    cases = [
+        (
+            "Meet Mickey & Friends",
+            "Meet Beloved Disney Pals at Mickey & Friends",
+        ),
+        (
+            "Disney & Pixar Short Film Festival",
+            "Disney and Pixar Short Film Festival",
+        ),
+        (
+            "Town Square Theater",
+            "Meet Mickey at Town Square Theater",
+        ),
+        (
+            "Vacation Fun",
+            "Vacation Fun - An Original Animated Short with Mickey & Minnie",
+        ),
+        (
+            "Meet Mickey and Minnie at Red Carpet Dreams",
+            "Meet Disney Stars at Red Carpet Dreams",
+        ),
+        (
+            "Oasis Exhibits",
+            "The Oasis Exhibits",
+        ),
+        (
+            "Adventurers Outpost",
+            "Meet Favorite Disney Pals at Adventurers Outpost",
+        ),
+    ]
+
+    for catalog_name, api_name in cases:
+        waits = {
+            api_name: {
+                "wait_time": 25,
+                "open": True,
+            }
+        }
+
+        result = find_wait_data(catalog_name, waits)
+
+        assert result == waits[api_name], (
+            f"Alias failed: {catalog_name} -> {api_name}"
+        )

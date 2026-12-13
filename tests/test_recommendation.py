@@ -268,3 +268,32 @@ def test_queue_single_rider_only_is_not_regular():
     }
 
     assert find_wait_data("Test Track", waits) is None
+
+
+def test_queue_aliases_from_live_audit():
+    cases = [
+        ("Meet Mickey & Friends",
+         "Meet Beloved Disney Pals at Mickey & Friends"),
+        ("Disney & Pixar Short Film Festival",
+         "Disney and Pixar Short Film Festival"),
+        ("Town Square Theater",
+         "Meet Mickey at Town Square Theater"),
+        ("Vacation Fun",
+         "Vacation Fun - An Original Animated Short with Mickey & Minnie"),
+        ("Meet Mickey and Minnie at Red Carpet Dreams",
+         "Meet Disney Stars at Red Carpet Dreams"),
+        ("Oasis Exhibits",
+         "The Oasis Exhibits"),
+        ("Adventurers Outpost",
+         "Meet Favorite Disney Pals at Adventurers Outpost"),
+    ]
+
+    for catalog_name, api_name in cases:
+        waits = {
+            api_name: {
+                "wait_time": 25,
+                "open": True,
+            }
+        }
+
+        assert find_wait_data(catalog_name, waits) == waits[api_name]
