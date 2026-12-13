@@ -174,23 +174,23 @@ def calculate_score(
         "type": type_score(item_type)
     }
 
-    available = {
+    # Missing expected data earns no points; non-applicable data
+    # is excluded from the denominator (only rides use queue time).
+    applicable = {
         key: value
         for key, value in components.items()
-        if value is not None
+        if key != "wait" or item_type == "ride"
     }
 
-    total_weight = sum(
-        WEIGHTS[key]
-        for key in available
-    )
+    total_weight = sum(WEIGHTS[key] for key in applicable)
 
     if total_weight == 0:
         return 0
 
     score = sum(
         value * WEIGHTS[key]
-        for key, value in available.items()
+        for key, value in applicable.items()
+        if value is not None
     ) / total_weight
 
     return round(score)
