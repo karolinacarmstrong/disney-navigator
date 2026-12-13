@@ -162,7 +162,26 @@ def next_activity(request: RecommendationRequest):
 
 
 @app.post("/recommendations")
-def top_recommendations(request: RecommendationRequest):
+def top_recommendations(
+    request: RecommendationRequest,
+    max_walking: int | None = None
+):
+
+    if max_walking is not None:
+
+        if not 0 <= max_walking <= 120:
+            raise HTTPException(
+                status_code=422,
+                detail="max_walking must be between 0 and 120"
+            )
+
+        return recommend_top(
+            request.park,
+            request.area,
+            request.completed,
+            request.current_time,
+            max_walking=max_walking
+        )
 
     return recommend_top(
         request.park,
@@ -170,8 +189,7 @@ def top_recommendations(request: RecommendationRequest):
         request.completed,
         request.current_time
     )
-
-
+    
 @app.get("/waits")
 def waits(park: str):
     return get_wait_times(park)
