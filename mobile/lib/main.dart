@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -17,7 +18,9 @@ class DisneyNavigatorApp extends StatelessWidget {
       title: 'Disney Navigator',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF246B8F)),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF246B8F),
+        ),
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFF5F8FA),
       ),
@@ -33,7 +36,8 @@ class NavigatorHome extends StatefulWidget {
   State<NavigatorHome> createState() => _NavigatorHomeState();
 }
 
-class _NavigatorHomeState extends State<NavigatorHome> {
+class _NavigatorHomeState extends State<NavigatorHome>
+    with WidgetsBindingObserver {
   static const String apiUrl = 'http://127.0.0.1:8000';
   static const String visitId = 'karolina';
 
@@ -138,6 +142,8 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   bool visitLoading = false;
   bool savingActivity = false;
   bool visitReady = false;
+  bool manualLocationExpanded = false;
+  bool _appActive = true;
 
   String? errorMessage;
   String? locationMessage;
@@ -148,12 +154,73 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   List<dynamic> recommendations = [];
   final Set<String> completed = {};
 
+  Timer? _locationTimer;
+  Timer? _recommendationTimer;
+
   int _requestVersion = 0;
+  int _locationVersion = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
     initializeApp();
+    startAutomaticUpdates();
+  }
+
+  // ==========================================
+  // APP LIFECYCLE
+  // ==========================================
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+
+    if (_appActive) {
+      if (automaticLocation) {
+        updateAutomaticLocation();
+      }
+
+      if (visitReady && !loading) {
+        loadRecommendations();
+      }
+    }
+  }
+
+  void startAutomaticUpdates() {
+    _locationTimer?.cancel();
+    _recommendationTimer?.cancel();
+
+    _locationTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) {
+        if (_appActive &&
+            automaticLocation &&
+            !locationLoading) {
+          updateAutomaticLocation();
+        }
+      },
+    );
+
+    _recommendationTimer = Timer.periodic(
+      const Duration(minutes: 2),
+      (_) {
+        if (_appActive && visitReady && !loading) {
+          loadRecommendations();
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _locationTimer?.cancel();
+    _recommendationTimer?.cancel();
+
+    WidgetsBinding.instance.removeObserver(this);
+
+    super.dispose();
   }
 
   // ==========================================
@@ -165,12 +232,12 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
     if (!mounted) return;
 
-    if (visitReady) {
-      await loadRecommendations();
-    }
-
     if (automaticLocation) {
       await updateAutomaticLocation();
+    }
+
+    if (visitReady && !loading) {
+      await loadRecommendations();
     }
   }
 
@@ -216,7 +283,9 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       final data = jsonDecode(response.body);
 
       if (data is! Map<String, dynamic>) {
-        throw const FormatException('Unexpected visit response');
+        throw const FormatException(
+          'Unexpected visit response',
+        );
       }
 
       final savedPark = data['park']?.toString();
@@ -225,13 +294,20 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       setState(() {
         completed
           ..clear()
-          ..addAll(List<String>.from(data['completed'] ?? []));
+          ..addAll(
+            List<String>.from(data['completed'] ?? []),
+          );
 
-        if (savedPark != null && parkAreas.containsKey(savedPark)) {
+        if (savedPark != null &&
+            parkAreas.containsKey(savedPark)) {
           selectedPark = savedPark;
 
-          selectedArea =
-              canonicalAreas[savedArea] ?? parkAreas[savedPark]!.first;
+          final mappedArea = canonicalAreas[savedArea];
+
+          selectedArea = mappedArea != null &&
+                  parkAreas[savedPark]!.contains(mappedArea)
+              ? mappedArea
+              : parkAreas[savedPark]!.first;
         }
 
         visitReady = true;
@@ -262,7 +338,9 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     final response = await http
         .post(
           Uri.parse('$apiUrl/visits'),
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+          },
           body: jsonEncode({
             'user_id': visitId,
             'park': selectedPark,
@@ -290,7 +368,11 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   // ==========================================
 
   Future<void> updateAutomaticLocation() async {
-    if (!automaticLocation || locationLoading) return;
+    if (!automaticLocation || locationLoading || !_appActive) {
+      return;
+    }
+
+    final version = ++_locationVersion;
 
     setState(() {
       locationLoading = true;
@@ -298,7 +380,8 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     });
 
     try {
-      final enabled = await Geolocator.isLocationServiceEnabled();
+      final enabled =
+          await Geolocator.isLocationServiceEnabled();
 
       if (!enabled) {
         throw Exception('Location services disabled');
@@ -329,9 +412,15 @@ class _NavigatorHomeState extends State<NavigatorHome> {
         },
       );
 
-      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      final response = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 15));
 
-      if (!mounted || !automaticLocation) return;
+      if (!mounted ||
+          !automaticLocation ||
+          version != _locationVersion) {
+        return;
+      }
 
       if (response.statusCode == 404) {
         setState(() {
@@ -349,7 +438,19 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
       final data = jsonDecode(response.body);
 
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException(
+          'Unexpected location response',
+        );
+      }
+
       final location = data['location'];
+
+      if (location is! Map) {
+        throw const FormatException(
+          'Missing location data',
+        );
+      }
 
       final park = location['park']?.toString();
       final areaId = location['area_id']?.toString();
@@ -364,20 +465,26 @@ class _NavigatorHomeState extends State<NavigatorHome> {
         throw Exception('Unknown area');
       }
 
-      final changed = selectedPark != park || selectedArea != area;
+      final changed =
+          selectedPark != park || selectedArea != area;
 
       setState(() {
         currentPosition = position;
         selectedPark = park;
         selectedArea = area;
-        locationMessage = 'GPS: ${parkNames[park]} - $area';
+        locationMessage =
+            'GPS: ${parkNames[park]} - $area';
       });
 
       if (changed && visitReady) {
         await loadRecommendations();
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted ||
+          !automaticLocation ||
+          version != _locationVersion) {
+        return;
+      }
 
       setState(() {
         locationMessage =
@@ -385,7 +492,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
             'You can use manual location.';
       });
     } finally {
-      if (mounted) {
+      if (mounted && version == _locationVersion) {
         setState(() {
           locationLoading = false;
         });
@@ -398,10 +505,12 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   // ==========================================
 
   Future<void> loadRecommendations() async {
-    final version = ++_requestVersion;
+    if (!visitReady) return;
 
+    final version = ++_requestVersion;
     final park = selectedPark;
     final area = selectedArea;
+    final nearby = nearbyOnly;
 
     setState(() {
       loading = true;
@@ -409,13 +518,17 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     });
 
     try {
-      final uri = Uri.parse('$apiUrl/recommendations')
-          .replace(queryParameters: nearbyOnly ? {'max_walking': '10'} : null);
+      final uri = Uri.parse('$apiUrl/recommendations').replace(
+        queryParameters:
+            nearby ? {'max_walking': '10'} : null,
+      );
 
       final response = await http
           .post(
             uri,
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+            },
             body: jsonEncode({
               'park': park,
               'area': area,
@@ -428,13 +541,17 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       if (!mounted || version != _requestVersion) return;
 
       if (response.statusCode != 200) {
-        throw Exception('API error ${response.statusCode}');
+        throw Exception(
+          'API error ${response.statusCode}',
+        );
       }
 
       final data = jsonDecode(response.body);
 
       if (data is! List) {
-        throw const FormatException('Unexpected recommendation response');
+        throw const FormatException(
+          'Unexpected recommendation response',
+        );
       }
 
       setState(() {
@@ -462,6 +579,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   // ==========================================
 
   void changePark(String park) {
+    ++_locationVersion;
     ++_requestVersion;
 
     setState(() {
@@ -469,18 +587,21 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       selectedPark = park;
       selectedArea = parkAreas[park]!.first;
       recommendations = [];
+      locationMessage = 'Manual location selected.';
     });
 
     loadRecommendations();
   }
 
   void changeArea(String area) {
+    ++_locationVersion;
     ++_requestVersion;
 
     setState(() {
       automaticLocation = false;
       selectedArea = area;
       recommendations = [];
+      locationMessage = 'Manual location selected.';
     });
 
     loadRecommendations();
@@ -501,9 +622,15 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     try {
       final response = await http
           .post(
-            Uri.parse('$apiUrl/visits/$visitId/completed'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'attraction': name}),
+            Uri.parse(
+              '$apiUrl/visits/$visitId/completed',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'attraction': name,
+            }),
           )
           .timeout(const Duration(seconds: 15));
 
@@ -518,7 +645,9 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       setState(() {
         completed
           ..clear()
-          ..addAll(List<String>.from(data['completed'] ?? []));
+          ..addAll(
+            List<String>.from(data['completed'] ?? []),
+          );
       });
 
       await loadRecommendations();
@@ -526,7 +655,8 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       if (!mounted) return;
 
       setState(() {
-        visitMessage = 'Could not save your progress.';
+        visitMessage =
+            'Could not save your progress.';
       });
     } finally {
       if (mounted) {
@@ -541,35 +671,41 @@ class _NavigatorHomeState extends State<NavigatorHome> {
   // RECOMMENDATION CARD
   // ==========================================
 
-  Widget buildRecommendationCard(Map<String, dynamic> item, int index) {
+  Widget buildRecommendationCard(
+    Map<String, dynamic> item,
+    int index,
+  ) {
     final name = item['name']?.toString() ?? 'Unknown';
     final category = item['category']?.toString() ?? '';
-    final destinationArea = item['area']?.toString() ?? 'Unknown area';
+    final destinationArea =
+        item['area']?.toString() ?? 'Unknown area';
 
     final score = item['score'];
     final walking = item['walking_minutes'];
     final wait = item['wait_time'];
-
-    final availability = item['availability']?.toString() ?? 'unknown';
+    final availability =
+        item['availability']?.toString() ?? 'unknown';
 
     final dataQuality = item['data_quality'];
 
     bool availabilityVerified = false;
 
-    if (category == 'character' && dataQuality is Map) {
-      availabilityVerified = dataQuality['availability_verified'] == true;
+    if (category == 'character' &&
+        dataQuality is Map) {
+      availabilityVerified =
+          dataQuality['availability_verified'] == true;
     } else {
       availabilityVerified = availability == 'open';
     }
 
     final reasons = item['reasons'] is List
         ? (item['reasons'] as List)
-              .where(
-                (reason) =>
-                    reason.toString().toLowerCase() !=
-                    'availability not verified',
-              )
-              .toList()
+            .where(
+              (reason) =>
+                  reason.toString().toLowerCase() !=
+                  'availability not verified',
+            )
+            .toList()
         : [];
 
     return Card(
@@ -582,7 +718,10 @@ class _NavigatorHomeState extends State<NavigatorHome> {
           children: [
             Text(
               '#${index + 1} $name',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
             ),
 
             const SizedBox(height: 8),
@@ -607,7 +746,9 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                         ? Icons.check_circle_outline
                         : Icons.help_outline,
                     size: 18,
-                    color: availabilityVerified ? Colors.green : Colors.orange,
+                    color: availabilityVerified
+                        ? Colors.green
+                        : Colors.orange,
                   ),
 
                   const SizedBox(width: 6),
@@ -635,7 +776,11 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
                 const SizedBox(width: 6),
 
-                Expanded(child: Text('Location: $destinationArea')),
+                Expanded(
+                  child: Text(
+                    'Location: $destinationArea',
+                  ),
+                ),
               ],
             ),
 
@@ -646,20 +791,32 @@ class _NavigatorHomeState extends State<NavigatorHome> {
               runSpacing: 8,
               children: [
                 Chip(
-                  avatar: const Icon(Icons.directions_walk, size: 18),
+                  avatar: const Icon(
+                    Icons.directions_walk,
+                    size: 18,
+                  ),
                   label: Text(
-                    walking == null ? 'Walk unknown' : '$walking min walk',
+                    walking == null
+                        ? 'Walk unknown'
+                        : '$walking min walk',
                   ),
                 ),
 
                 Chip(
-                  avatar: const Icon(Icons.schedule, size: 18),
+                  avatar: const Icon(
+                    Icons.schedule,
+                    size: 18,
+                  ),
                   label: Text(
-                    wait == null ? 'Wait unavailable' : '$wait min wait',
+                    wait == null
+                        ? 'Wait unavailable'
+                        : '$wait min wait',
                   ),
                 ),
 
-                Chip(label: Text('Score: $score')),
+                Chip(
+                  label: Text('Score: $score'),
+                ),
               ],
             ),
 
@@ -699,13 +856,17 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       appBar: AppBar(
         title: const Text(
           'Disney Navigator',
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
         ),
         backgroundColor: const Color(0xFFDCEEF7),
         actions: [
           IconButton(
             tooltip: 'Refresh recommendations',
-            onPressed: loading || !visitReady ? null : loadRecommendations,
+            onPressed: loading || !visitReady
+                ? null
+                : loadRecommendations,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -713,13 +874,18 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 850),
+          constraints: const BoxConstraints(
+            maxWidth: 850,
+          ),
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
               const Text(
                 'Your park companion',
-                style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 25,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
 
               const SizedBox(height: 8),
@@ -733,9 +899,13 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
               SwitchListTile(
                 title: const Text('Automatic location'),
-                subtitle: const Text('Use GPS to identify your park and area'),
+                subtitle: const Text(
+                  'Use GPS to identify your park and area',
+                ),
                 value: automaticLocation,
                 onChanged: (value) {
+                  ++_locationVersion;
+
                   setState(() {
                     automaticLocation = value;
                   });
@@ -746,7 +916,8 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                 },
               ),
 
-              if (locationLoading) const LinearProgressIndicator(),
+              if (locationLoading)
+                const LinearProgressIndicator(),
 
               if (locationMessage != null)
                 Padding(
@@ -757,60 +928,90 @@ class _NavigatorHomeState extends State<NavigatorHome> {
               const SizedBox(height: 12),
 
               OutlinedButton.icon(
-                onPressed: locationLoading || !automaticLocation
+                onPressed: locationLoading ||
+                        !automaticLocation
                     ? null
                     : updateAutomaticLocation,
                 icon: const Icon(Icons.my_location),
                 label: const Text('Update my location'),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
 
-              // MANUAL PARK
-              DropdownButtonFormField<String>(
-                key: ValueKey('park_$selectedPark'),
-                initialValue: selectedPark,
-                decoration: const InputDecoration(
-                  labelText: 'Select park',
-                  border: OutlineInputBorder(),
+              ExpansionTile(
+                title: const Text(
+                  'Set location manually',
                 ),
-                items: parkNames.entries.map((entry) {
-                  return DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value),
-                  );
-                }).toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    changePark(value);
-                  }
+                leading: const Icon(
+                  Icons.edit_location_alt_outlined,
+                ),
+                initiallyExpanded: false,
+                onExpansionChanged: (expanded) {
+                  setState(() {
+                    manualLocationExpanded = expanded;
+                  });
                 },
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        DropdownButtonFormField<String>(
+                          key: ValueKey(
+                            'park_$selectedPark',
+                          ),
+                          initialValue: selectedPark,
+                          decoration: const InputDecoration(
+                            labelText: 'Select park',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: parkNames.entries
+                              .map(
+                                (entry) => DropdownMenuItem(
+                                  value: entry.key,
+                                  child: Text(entry.value),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) {
+                            if (value != null) {
+                              changePark(value);
+                            }
+                          },
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        DropdownButtonFormField<String>(
+                          key: ValueKey(
+                            '${selectedPark}_$selectedArea',
+                          ),
+                          initialValue: selectedArea,
+                          decoration: const InputDecoration(
+                            labelText: 'Current area',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: parkAreas[selectedPark]!
+                              .map(
+                                (area) => DropdownMenuItem(
+                                  value: area,
+                                  child: Text(area),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) {
+                            if (value != null) {
+                              changeArea(value);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
 
               const SizedBox(height: 16),
-
-              // MANUAL AREA
-              DropdownButtonFormField<String>(
-                key: ValueKey('${selectedPark}_$selectedArea'),
-                initialValue: selectedArea,
-                decoration: const InputDecoration(
-                  labelText: 'Current area',
-                  border: OutlineInputBorder(),
-                ),
-                items: parkAreas[selectedPark]!
-                    .map(
-                      (area) =>
-                          DropdownMenuItem(value: area, child: Text(area)),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    changeArea(value);
-                  }
-                },
-              ),
-
-              const SizedBox(height: 20),
 
               SwitchListTile(
                 title: const Text('Nearby only'),
@@ -846,14 +1047,21 @@ class _NavigatorHomeState extends State<NavigatorHome> {
               ],
 
               FilledButton.icon(
-                onPressed: loading || !visitReady ? null : loadRecommendations,
+                onPressed: loading || !visitReady
+                    ? null
+                    : loadRecommendations,
                 icon: const Icon(Icons.auto_awesome),
-                label: const Text('Find best activities'),
+                label: const Text(
+                  'Find best activities',
+                ),
               ),
 
               const SizedBox(height: 24),
 
-              if (loading) const Center(child: CircularProgressIndicator()),
+              if (loading)
+                const Center(
+                  child: CircularProgressIndicator(),
+                ),
 
               if (errorMessage != null)
                 Card(
@@ -864,20 +1072,31 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                   ),
                 ),
 
-              if (!loading && errorMessage == null && visitReady) ...[
+              if (!loading &&
+                  errorMessage == null &&
+                  visitReady) ...[
                 const Text(
                   'Top recommendations',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
 
                 const SizedBox(height: 16),
 
                 if (recommendations.isEmpty)
-                  const Text('No recommendations available right now.'),
+                  const Text(
+                    'No recommendations available right now.',
+                  ),
 
-                for (int i = 0; i < recommendations.length; i++)
+                for (int i = 0;
+                    i < recommendations.length;
+                    i++)
                   buildRecommendationCard(
-                    Map<String, dynamic>.from(recommendations[i]),
+                    Map<String, dynamic>.from(
+                      recommendations[i],
+                    ),
                     i,
                   ),
               ],
@@ -886,14 +1105,19 @@ class _NavigatorHomeState extends State<NavigatorHome> {
 
               Text(
                 'Completed activities: ${completed.length}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
 
               const SizedBox(height: 12),
 
               for (final name in completed)
                 ListTile(
-                  leading: const Icon(Icons.check_circle, color: Colors.green),
+                  leading: const Icon(
+                    Icons.check_circle,
+                    color: Colors.green,
+                  ),
                   title: Text(name),
                 ),
             ],
