@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -34,6 +35,12 @@ class NavigatorHome extends StatefulWidget {
 
 class _NavigatorHomeState extends State<NavigatorHome> {
   static const String apiUrl = 'http://127.0.0.1:8000';
+  bool automaticLocation = true;
+  bool locationLoading = false;
+
+  String? locationMessage;
+
+  Position? currentPosition;
 
   final Map<String, List<String>> parkAreas = {
     'AK': [
@@ -88,7 +95,7 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     'MK': 'Magic Kingdom',
   };
 
-  String selectedUser = 'karolina';
+  final String selectedUser = 'karolina';
   String selectedPark = 'AK';
   String selectedArea = 'Discovery Island';
 
@@ -210,6 +217,10 @@ class _NavigatorHomeState extends State<NavigatorHome> {
       });
 
       await loadRecommendations();
+    }
+
+    if (automaticLocation) {
+      await updateAutomaticLocation();
     }
   }
 
@@ -334,6 +345,108 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     });
 
     return true;
+  }
+
+  Future<void> updateAutomaticLocation() async {
+    if (!automaticLocation || locationLoading) return;
+
+    setState(() {
+      locationLoading = true;
+      locationMessage = null;
+    });
+
+    try {
+      bool enabled = await Geolocator.isLocationServiceEnabled();
+
+      if (!enabled) {
+        throw Exception('Location services are disabled.');
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('Location permission was denied.');
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+
+      final uri = Uri.parse('$apiUrl/location/auto').replace(
+        queryParameters: {
+          'latitude': position.latitude.toString(),
+          'longitude': position.longitude.toString(),
+        },
+      );
+
+      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+
+      if (!mounted) return;
+
+      if (response.statusCode == 404) {
+        setState(() {
+          currentPosition = position;
+          locationMessage = 'You are outside the registered Disney parks.';
+        });
+
+        return;
+      }
+
+      if (response.statusCode != 200) {
+        throw Exception('Location API error');
+      }
+
+      final data = jsonDecode(response.body);
+      final location = data['location'];
+
+      final park = location['park']?.toString();
+      final areaId = location['area_id']?.toString();
+
+      if (park == null || !parkAreas.containsKey(park)) {
+        throw Exception('Unknown park');
+      }
+
+      final area = areaFromCanonicalId(park, areaId);
+
+      if (area == null) {
+        throw Exception('Could not identify the park area');
+      }
+
+      final locationChanged = selectedPark != park || selectedArea != area;
+
+      setState(() {
+        currentPosition = position;
+        selectedPark = park;
+        selectedArea = area;
+        locationMessage = 'Location updated automatically.';
+      });
+
+      if (locationChanged) {
+        await loadRecommendations();
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        locationMessage =
+            'Automatic location unavailable. '
+            'You can use manual location instead.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          locationLoading = false;
+        });
+      }
+    }
   }
 
   // ==========================================
@@ -545,8 +658,19 @@ class _NavigatorHomeState extends State<NavigatorHome> {
     final wait = item['wait_time'];
 
     final availability = item['availability']?.toString() ?? 'unknown';
+    final availabilityVerified = category == 'character'
+        ? item['data_quality']?['availability_verified'] == true
+        : availability == 'open';
 
-    final reasons = item['reasons'] is List ? item['reasons'] as List : [];
+    final reasons = item['reasons'] is List
+        ? (item['reasons'] as List)
+            .where(
+              (reason) =>
+                  reason.toString().toLowerCase() !=
+                  'availability not verified',
+            )
+            .toList()
+        : [];
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
@@ -571,13 +695,16 @@ class _NavigatorHomeState extends State<NavigatorHome> {
               ),
             ),
 
-            if (category == 'ride' || category == 'special') ...[
+            if (category == 'ride' ||
+              category == 'special' ||
+              category == 'character') ...[
+
               const SizedBox(height: 8),
 
               Row(
                 children: [
                   Icon(
-                    availability == 'open'
+                    availabilityVerified
                         ? Icons.check_circle_outline
                         : Icons.help_outline,
                     size: 18,
@@ -705,31 +832,41 @@ class _NavigatorHomeState extends State<NavigatorHome> {
                 style: TextStyle(fontSize: 15),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
 
-              // VISITOR SELECTOR
-              DropdownButtonFormField<String>(
-                key: ValueKey(selectedUser),
-                initialValue: selectedUser,
-                decoration: const InputDecoration(
-                  labelText: 'Visitor',
-                  border: OutlineInputBorder(),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'karolina', child: Text('Karolina')),
-                  DropdownMenuItem(value: 'roger', child: Text('Roger')),
-                ],
-                onChanged: visitLoading
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          changeVisitor(value);
-                        }
-                      },
+              SwitchListTile(
+                title: const Text('Automatic location'),
+                subtitle: const Text('Use GPS to identify your park and area'),
+                value: automaticLocation,
+                onChanged: (value) {
+                  setState(() {
+                    automaticLocation = value;
+                  });
+
+                  if (value) {
+                    updateAutomaticLocation();
+                  }
+                },
               ),
 
-              const SizedBox(height: 16),
+              if (locationLoading) const LinearProgressIndicator(),
 
+              if (locationMessage != null)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(locationMessage!),
+                ),
+
+              const SizedBox(height: 12),
+
+              OutlinedButton.icon(
+                onPressed: locationLoading ? null : updateAutomaticLocation,
+                icon: const Icon(Icons.my_location),
+                label: const Text('Update my location'),
+              ),
+
+              const SizedBox(height: 24),
+              
               // PARK SELECTOR
               DropdownButtonFormField<String>(
                 key: ValueKey('park_$selectedUser'),
