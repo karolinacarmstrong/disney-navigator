@@ -1,0 +1,21 @@
+﻿park,name,area,latitude,longitude,osm_node_id,entrance_tag,area_check,coverage_pct,source,verified,routing_status
+AK,Festival of the Lion King,Africa,28.3585968,-81.5933256,3954515815,yes,inside,100.0,OpenStreetMap,false,candidate
+AK,Finding Nemo: The Big Blue... and Beyond!,Theater in the Wild,28.3570926,-81.587389,3924020977,yes,unknown,100.0,OpenStreetMap,false,candidate
+AK,Kilimanjaro Safaris,Africa,28.3597746,-81.5924074,8783904189,yes,inside,100.0,OpenStreetMap,false,candidate
+EPCOT,Canada Far and Wide in Circle-Vision 360,Canada,28.3716937,-81.5519334,2991072031,main,inside,54.55,OpenStreetMap,false,candidate
+EPCOT,Guardians of the Galaxy: Cosmic Rewind,World Discovery,28.3747365,-81.5478366,3331309575,main,inside,50.0,OpenStreetMap,false,candidate
+EPCOT,Mission: SPACE,World Discovery,28.3738796,-81.5469399,1285074813,main,inside,44.44,OpenStreetMap,false,candidate
+EPCOT,Test Track,World Discovery,28.3732759,-81.5475511,3130841335,main,inside,60.0,OpenStreetMap,false,candidate
+HS,Millennium Falcon: Smugglers Run,Galaxys Edge,28.3538831,-81.5617279,6467352308,main,inside,66.67,OpenStreetMap,false,candidate
+HS,Slinky Dog Dash,Toy Story Land,28.3562928,-81.5631207,12259257949,yes,inside,66.67,OpenStreetMap,false,candidate
+HS,Star Tours - The Adventures Continue,Echo Lake,28.3555772,-81.5590827,5151123036,yes,inside,72.73,OpenStreetMap,false,candidate
+HS,Star Wars: Rise of the Resistance,Galaxys Edge,28.3549929,-81.560214,7690810050,main,inside,60.0,OpenStreetMap,false,candidate
+HS,The Little Mermaid - A Musical Adventure,Animation Courtyard,28.3574932,-81.5607496,2985502153,main,inside,63.64,OpenStreetMap,false,candidate
+HS,Walt Disney Presents,Animation Courtyard,28.3568737,-81.5609674,3281424396,main,inside,66.67,OpenStreetMap,false,candidate
+MK,Big Thunder Mountain Railroad,Frontierland,28.4200272,-81.5843902,6562472526,yes,inside,78.57,OpenStreetMap,false,candidate
+MK,Country Bear Musical Jamboree,Frontierland,28.418822,-81.5836927,2533337240,main,inside,78.57,OpenStreetMap,false,candidate
+MK,Jungle Cruise,Adventureland,28.4180394,-81.5834779,3154472760,main,inside,70.0,OpenStreetMap,false,candidate
+MK,Peter Pan's Flight,Fantasyland,28.4203428,-81.5818577,3127431955,main,inside,78.57,OpenStreetMap,false,candidate
+MK,Pirates of the Caribbean,Adventureland,28.4181032,-81.584234,567058128,yes,inside,78.57,OpenStreetMap,false,candidate
+MK,The Barnstormer,Fantasyland,28.4206376,-81.5782501,3001631479,yes,inside,78.57,OpenStreetMap,false,candidate
+MK,it's a small world,Fantasyland,28.4204841,-81.5821469,3127424211,main,inside,76.92,OpenStreetMap,false,candidate
