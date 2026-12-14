@@ -23,6 +23,8 @@ from visit_state import (
     save_visit_location,
     get_visit,
     mark_completed,
+    unmark_completed,
+    reset_completed,
     get_connection,
     utc_now
 )
@@ -42,7 +44,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Accept"],
 )
 
@@ -460,6 +462,7 @@ class VisitRequest(BaseModel):
 
 class CompletedRequest(BaseModel):
     attraction: str = Field(min_length=1)
+    park: str | None = None
 
 
 class ManualVisitLocationRequest(BaseModel):
@@ -523,13 +526,30 @@ def complete_attraction(
     try:
         return mark_completed(
             user_id,
-            request.attraction
+            request.attraction, request.park
         )
     except ValueError as error:
         raise HTTPException(
             status_code=404,
             detail=str(error)
         )
+
+
+@app.delete("/visits/{user_id}/completed")
+def reset_park_completed(user_id: str, park: str):
+    try:
+        return reset_completed(user_id, park)
+    except ValueError as error:
+        raise HTTPException(status_code=422 if str(error) == "Invalid park" else 404,
+                            detail=str(error))
+
+
+@app.delete("/visits/{user_id}/completed/{activity_id}")
+def undo_completed(user_id: str, activity_id: str):
+    try:
+        return unmark_completed(user_id, activity_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error))
 
 
 @app.post("/visits/{user_id}/location")

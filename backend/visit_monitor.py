@@ -71,7 +71,9 @@ def build_visit_opportunities(visit, waits):
 
     park = visit["park"]
     area = visit["area"]
-    completed = visit["completed"]
+    completed = ([item["name"] for item in visit["completed_activities"]
+                  if item["park"] == park]
+                 if "completed_activities" in visit else visit["completed"])
 
     park_rides = attractions[
         (attractions["park"] == park)

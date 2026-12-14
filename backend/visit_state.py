@@ -1,4 +1,5 @@
 import json
+from activity_catalog import load_catalog, normalize, resolve_legacy_names
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -35,12 +36,82 @@ def get_connection():
         )
     """)
 
+    connection.execute("""CREATE TABLE IF NOT EXISTS completed_activities (
+        user_id TEXT NOT NULL, activity_id TEXT NOT NULL, park TEXT NOT NULL,
+        name TEXT NOT NULL, completed_at TEXT,
+        PRIMARY KEY (user_id, activity_id))""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS completed_migrations (
+        user_id TEXT PRIMARY KEY)""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS unresolved_activities (
+        user_id TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(user_id, name))""")
     connection.commit()
     return connection
 
 
+def _insert_activity(connection, user_id, activity, completed_at=None):
+    connection.execute("""INSERT OR IGNORE INTO completed_activities
+        (user_id, activity_id, park, name, completed_at) VALUES (?, ?, ?, ?, ?)""",
+        (user_id, activity["activity_id"], activity["park"], activity["name"], completed_at))
+
+
+def _migrate(connection, user_id):
+    row = connection.execute("SELECT completed FROM visit_state WHERE user_id = ?", (user_id,)).fetchone()
+    if row is None:
+        return False
+    if connection.execute("SELECT 1 FROM completed_migrations WHERE user_id = ?", (user_id,)).fetchone():
+        return True
+    result = resolve_legacy_names(json.loads(row[0]))
+    for activity_id in result["resolved"]:
+        _insert_activity(connection, user_id, load_catalog()[activity_id])
+    for item in result["unresolved"]:
+        connection.execute("INSERT OR IGNORE INTO unresolved_activities VALUES (?, ?)", (user_id, item["name"]))
+    connection.execute("INSERT INTO completed_migrations VALUES (?)", (user_id,))
+    return True
+
+
+def _progress(connection, user_id):
+    rows = connection.execute("""SELECT activity_id, park, name, completed_at
+        FROM completed_activities WHERE user_id = ? ORDER BY rowid""", (user_id,)).fetchall()
+    items = [dict(zip(("activity_id", "park", "name", "completed_at"), row)) for row in rows]
+    unresolved = [row[0] for row in connection.execute(
+        "SELECT name FROM unresolved_activities WHERE user_id = ? ORDER BY rowid", (user_id,))]
+    return items, unresolved
+
+
+def unmark_completed(user_id, activity_id):
+    with closing(get_connection()) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if not _migrate(connection, user_id):
+            raise ValueError("Visit not found")
+        connection.execute("DELETE FROM completed_activities WHERE user_id = ? AND activity_id = ?",
+                           (user_id, activity_id))
+        connection.execute("UPDATE visit_state SET updated_at = ? WHERE user_id = ?", (utc_now(), user_id))
+    return get_visit(user_id)
+
+
+def reset_completed(user_id, park):
+    if park not in PARKS:
+        raise ValueError("Invalid park")
+    with closing(get_connection()) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if not _migrate(connection, user_id):
+            raise ValueError("Visit not found")
+        deleted = connection.execute(
+            "DELETE FROM completed_activities WHERE user_id = ? AND park = ?",
+            (user_id, park),
+        )
+        if deleted.rowcount:
+            connection.execute("UPDATE visit_state SET updated_at = ? WHERE user_id = ?",
+                               (utc_now(), user_id))
+    return get_visit(user_id)
+
+
 def get_visit(user_id):
     with closing(get_connection()) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if not _migrate(connection, user_id):
+            return None
+        items, unresolved = _progress(connection, user_id)
         row = connection.execute("""
             SELECT
                 user_id, park, area, latitude, longitude,
@@ -60,7 +131,9 @@ def get_visit(user_id):
         "latitude": row[3],
         "longitude": row[4],
         "location_updated_at": row[5],
-        "completed": json.loads(row[6]),
+        "completed": list(dict.fromkeys([item["name"] for item in items] + unresolved)),
+        "completed_activities": items,
+        "unresolved_activities": unresolved,
         "notifications_enabled": bool(row[7]),
         "active": bool(row[8]),
         "updated_at": row[9]
@@ -119,6 +192,8 @@ def save_visit(
     )
 
     with closing(get_connection()) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _migrate(connection, user_id.strip())
         connection.execute("""
             INSERT INTO visit_state (
                 user_id, park, area, latitude, longitude,
@@ -132,7 +207,6 @@ def save_visit(
                 latitude = excluded.latitude,
                 longitude = excluded.longitude,
                 location_updated_at = excluded.location_updated_at,
-                completed = excluded.completed,
                 notifications_enabled = excluded.notifications_enabled,
                 active = excluded.active,
                 updated_at = excluded.updated_at
@@ -148,38 +222,29 @@ def save_visit(
             int(active),
             now
         ))
-        connection.commit()
+        _migrate(connection, user_id.strip())
 
     return get_visit(user_id.strip())
 
 
-def mark_completed(user_id, attraction):
-    visit = get_visit(user_id)
-
-    if visit is None:
-        raise ValueError("Visit not found")
-
+def mark_completed(user_id, attraction, park=None):
+    if park is not None and park not in PARKS:
+        raise ValueError("Invalid park")
     if not isinstance(attraction, str) or not attraction.strip():
         raise ValueError("Attraction name is required")
-
-    completed = visit["completed"]
-
-    if attraction not in completed:
-        completed.append(attraction)
-
-    # Update only progress, preserving the GPS timestamp.
     with closing(get_connection()) as connection, connection:
-        connection.execute("""
-            UPDATE visit_state
-            SET completed = ?, updated_at = ?
-            WHERE user_id = ?
-        """, (
-            json.dumps(completed),
-            utc_now(),
-            user_id
-        ))
-        connection.commit()
-
+        connection.execute("BEGIN IMMEDIATE")
+        if not _migrate(connection, user_id):
+            raise ValueError("Visit not found")
+        if park is None:
+            park = connection.execute("SELECT park FROM visit_state WHERE user_id = ?", (user_id,)).fetchone()[0]
+        matches = [item for item in load_catalog().values()
+                   if item["park"] == park and normalize(item["name"]) == normalize(attraction)]
+        if len(matches) == 1:
+            _insert_activity(connection, user_id, matches[0], utc_now())
+        else:
+            connection.execute("INSERT OR IGNORE INTO unresolved_activities VALUES (?, ?)", (user_id, attraction))
+        connection.execute("UPDATE visit_state SET updated_at = ? WHERE user_id = ?", (utc_now(), user_id))
     return get_visit(user_id)
 
 

@@ -212,3 +212,76 @@ def test_visit_database_connections_are_closed(
     db_path.unlink()
 
     assert not db_path.exists()
+
+
+def test_legacy_migration_and_undo():
+    from contextlib import closing
+    import json
+    with closing(visit_state.get_connection()) as conn, conn:
+        conn.execute("INSERT INTO visit_state (user_id, park, area, completed, updated_at) VALUES (?, ?, ?, ?, ?)",
+                     ('legacy', 'MK', 'MK_MAIN_STREET', json.dumps(['Star Wars: Rise of the Resistance', 'Star Tours - The Adventures Continue', 'unknown']), visit_state.utc_now()))
+    before = visit_state.get_visit('legacy')
+    assert len(before['completed_activities']) == 2
+    assert all(item['park'] == 'HS' and item['completed_at'] is None for item in before['completed_activities'])
+    assert before['unresolved_activities'] == ['unknown']
+    item = before['completed_activities'][0]
+    visit_state.unmark_completed('legacy', item['activity_id'])
+    visit_state.save_visit('legacy', 'MK', 'MK_MAIN_STREET', completed=before['completed'])
+    after = visit_state.get_visit('legacy')
+    assert item['name'] not in after['completed']
+    assert len(after['completed_activities']) == 1
+    assert after['unresolved_activities'] == ['unknown']
+
+
+def test_concurrent_completion_and_location_preserved():
+    from concurrent.futures import ThreadPoolExecutor
+    before = visit_state.save_visit('parallel', 'HS', 'Echo Lake', latitude=28.35, longitude=-81.56)
+    names = ['Star Wars: Rise of the Resistance', 'Star Tours - The Adventures Continue']
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(lambda name: visit_state.mark_completed('parallel', name), names))
+    after = visit_state.get_visit('parallel')
+    assert set(after['completed']) == set(names)
+    assert all(item['completed_at'] for item in after['completed_activities'])
+    for field in ('park', 'area', 'latitude', 'longitude', 'location_updated_at'):
+        assert before[field] == after[field]
+    visit_state.save_visit('other', 'HS', 'Echo Lake')
+    visit_state.mark_completed('other', names[0])
+    item = next(i for i in after['completed_activities'] if i['name'] == names[0])
+    visit_state.unmark_completed('parallel', item['activity_id'])
+    assert visit_state.get_visit('other')['completed'] == [names[0]]
+    assert visit_state.get_visit('parallel')['completed'] == [names[1]]
+
+
+
+def test_reset_park_preserves_other_progress_and_location():
+    names = ["Star Wars: Rise of the Resistance", "Star Tours - The Adventures Continue",
+             "Space Mountain", "unknown"]
+    before = visit_state.save_visit("reset", "MK", "Tomorrowland", completed=names,
+                                    latitude=28.418, longitude=-81.581)
+    visit_state.save_visit("other", "HS", "Echo Lake", completed=names[:2])
+    after = visit_state.reset_completed("reset", "HS")
+    assert after["completed"] == ["Space Mountain", "unknown"]
+    assert after["unresolved_activities"] == ["unknown"]
+    assert all(item["park"] == "MK" for item in after["completed_activities"])
+    for field in ("park", "area", "latitude", "longitude", "location_updated_at", "active", "notifications_enabled"):
+        assert after[field] == before[field]
+    assert visit_state.get_visit("other")["completed"] == names[:2]
+    assert visit_state.reset_completed("reset", "HS") == after
+    assert visit_state.get_visit("reset") == after
+
+
+def test_reset_park_api_validation():
+    from fastapi.testclient import TestClient
+    from main import app
+    visit_state.save_visit("reset", "MK", "Tomorrowland", completed=["Space Mountain"])
+    client = TestClient(app)
+    url = "/visits/reset/completed"
+    before = visit_state.get_visit("reset")
+    assert client.delete(url).status_code == 422
+    assert client.delete(url, params={"park": "INVALID"}).status_code == 422
+    assert client.delete("/visits/missing/completed", params={"park": "MK"}).status_code == 404
+    assert visit_state.get_visit("reset") == before
+    response = client.delete(url, params={"park": "MK"})
+    assert response.status_code == 200
+    assert response.json()["completed_activities"] == []
+    assert visit_state.get_visit("reset")["completed"] == []

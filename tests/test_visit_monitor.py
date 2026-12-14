@@ -87,9 +87,8 @@ def test_old_gps_is_rejected():
 
 
 def test_completed_attraction_is_excluded():
-    visit = create_test_visit()
-
-    visit["completed"] = ["Slinky Dog Dash"]
+    create_test_visit()
+    visit = visit_state.mark_completed("karolina", "Slinky Dog Dash")
 
     opportunities = visit_monitor.build_visit_opportunities(
         visit,
@@ -153,3 +152,30 @@ def test_significant_drop_generates_notification(monkeypatch):
     assert len(notifications) == 1
     assert notifications[0]["type"] == "queue_drop"
     assert notifications[0]["wait_drop"] == 30
+
+@pytest.mark.parametrize("mode, expected", [
+    ("legacy", False),
+    ("other_park", True),
+    ("undo", True),
+    ("reset", True),
+    ("empty_authoritative", True),
+])
+def test_completed_progress_formats(mode, expected):
+    visit = create_test_visit()
+    if mode == "legacy":
+        visit.pop("completed_activities")
+        visit["completed"] = ["Slinky Dog Dash"]
+    elif mode == "other_park":
+        # Synthetic same-name activity in another park.
+        visit["completed_activities"] = [{"name": "Slinky Dog Dash", "park": "MK"}]
+        visit["completed"] = ["Slinky Dog Dash"]
+    elif mode == "empty_authoritative":
+        visit["completed"] = ["Slinky Dog Dash"]
+    else:
+        visit = visit_state.mark_completed("karolina", "Slinky Dog Dash")
+        if mode == "undo":
+            visit = visit_state.unmark_completed("karolina", visit["completed_activities"][0]["activity_id"])
+        else:
+            visit = visit_state.reset_completed("karolina", "HS")
+    opportunities = visit_monitor.build_visit_opportunities(visit, make_wait_data())
+    assert any(item["name"] == "Slinky Dog Dash" for item in opportunities) == expected

@@ -181,7 +181,20 @@ class _NavigatorHomeState extends State<NavigatorHome>
   }
 
   List<dynamic> recommendations = [];
-  final Set<String> completed = {};
+  List<Map<String, dynamic>> completedActivities = [];
+  List<String> unresolvedActivities = [];
+
+  List<Map<String, dynamic>> completedForPark(String park) =>
+      completedActivities.where((item) => item['park'] == park).toList();
+
+  void readProgress(Map<String, dynamic> data) {
+    final items = (data['completed_activities'] as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+    final unresolved = List<String>.from(data['unresolved_activities'] as List);
+    completedActivities = items;
+    unresolvedActivities = unresolved;
+  }
 
   Timer? _locationTimer;
   Timer? _recommendationTimer;
@@ -320,9 +333,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
       final savedArea = data['area']?.toString();
 
       setState(() {
-        completed
-          ..clear()
-          ..addAll(List<String>.from(data['completed'] ?? []));
+        readProgress(data);
 
         if (savedPark != null && parkAreas.containsKey(savedPark)) {
           selectedPark = savedPark;
@@ -686,7 +697,9 @@ class _NavigatorHomeState extends State<NavigatorHome>
                 'longitude': position.longitude,
               } else
                 'area': area,
-              'completed': completed.toList(),
+              'completed': completedForPark(park)
+                  .map((item) => item['name'])
+                  .toList(),
             }),
           )
           .timeout(const Duration(seconds: 20));
@@ -866,7 +879,50 @@ class _NavigatorHomeState extends State<NavigatorHome>
   // COMPLETED ACTIVITIES
   // ==========================================
 
-  Future<void> completeActivity(String name) async {
+  Future<void> completeActivity(String name) => changeProgress(
+    () => http.post(
+      Uri.parse('$apiUrl/visits/$visitId/completed'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'attraction': name, 'park': selectedPark}),
+    ),
+  );
+
+  Future<void> undoActivity(String id) => changeProgress(
+    () => http.delete(
+      Uri.parse('$apiUrl/visits/$visitId/completed/${Uri.encodeComponent(id)}'),
+    ),
+  );
+
+  Future<void> resetPark(String park) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset completed activities?'),
+        content: Text(
+          'Reset all completed activities in ${parkNames[park]}? Other parks will not be affected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await changeProgress(
+      () => http.delete(
+        Uri.parse('$apiUrl/visits/$visitId/completed')
+            .replace(queryParameters: {'park': park}),
+      ),
+    );
+  }
+
+  Future<void> changeProgress(Future<http.Response> Function() request) async {
     if (savingActivity || !visitReady) return;
 
     setState(() {
@@ -875,13 +931,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
     });
 
     try {
-      final response = await http
-          .post(
-            Uri.parse('$apiUrl/visits/$visitId/completed'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'attraction': name}),
-          )
-          .timeout(const Duration(seconds: 15));
+      final response = await request().timeout(const Duration(seconds: 15));
 
       if (response.statusCode != 200) {
         throw Exception('Could not save activity');
@@ -892,9 +942,10 @@ class _NavigatorHomeState extends State<NavigatorHome>
       if (!mounted) return;
 
       setState(() {
-        completed
-          ..clear()
-          ..addAll(List<String>.from(data['completed'] ?? []));
+        readProgress(data);
+        ++_requestVersion;
+        recommendations = [];
+        loading = false;
       });
 
       await loadRecommendations();
@@ -1051,7 +1102,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.icon(
-                onPressed: savingActivity || !visitReady
+                onPressed: savingActivity || !visitReady || locationLoading
                     ? null
                     : () => completeActivity(name),
                 icon: const Icon(Icons.check),
@@ -1298,17 +1349,42 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
               const SizedBox(height: 24),
 
-              Text(
-                'Completed activities: ${completed.length}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+              ExpansionTile(
+                key: ValueKey('completed_$selectedPark'),
+                title: Text(
+                  'Completed activities: ${completedForPark(selectedPark).length}',
+                ),
+                initiallyExpanded: false,
+                children: [
+                  if (completedForPark(selectedPark).isEmpty)
+                    const ListTile(title: Text('No completed activities')),
+                  for (final item in completedForPark(selectedPark))
+                    ListTile(
+                      leading: const Icon(
+                        Icons.check_circle,
+                        color: Colors.green,
+                      ),
+                      title: Text(item['name'].toString()),
+                      trailing: TextButton(
+                        onPressed: savingActivity || !visitReady
+                            ? null
+                            : () =>
+                                  undoActivity(item['activity_id'].toString()),
+                        child: const Text('Undo'),
+                      ),
+                    ),
+                  if (completedForPark(selectedPark).isNotEmpty)
+                    OutlinedButton(
+                      onPressed: savingActivity || !visitReady
+                          ? null
+                          : () => resetPark(selectedPark),
+                      child: const Text('Reset park progress'),
+                    ),
+                ],
               ),
-
-              const SizedBox(height: 12),
-
-              for (final name in completed)
-                ListTile(
-                  leading: const Icon(Icons.check_circle, color: Colors.green),
-                  title: Text(name),
+              if (unresolvedActivities.isNotEmpty)
+                Text(
+                  '${unresolvedActivities.length} legacy activities could not be assigned to a park.',
                 ),
             ],
           ),
