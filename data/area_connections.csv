@@ -16,11 +16,11 @@ MK,Frontierland,Liberty Square,2
 MK,Liberty Square,Fantasyland,4
 MK,Fantasyland,Tomorrowland,4
 MK,Tomorrowland,Main Street USA,5
-EPCOT,World Discovery,World Celebration,3
+EPCOT,World Discovery,World Celebration,6
 EPCOT,World Celebration,World Nature,4
 EPCOT,World Nature,Mexico,6
 EPCOT,Mexico,Norway,4
-EPCOT,Norway,China,5
+EPCOT,Norway,China,3
 MK,Main Street USA,Hub,4
 MK,Hub,Main Street USA,4
 MK,Hub,Adventureland,4
@@ -36,8 +36,8 @@ MK,Tomorrowland,Fantasyland,4
 MK,Main Street USA,Tomorrowland,5
 AK,Oasis,Discovery Island,4
 AK,Discovery Island,Oasis,4
-AK,Discovery Island,Pandora,5
-AK,Pandora,Discovery Island,5
+AK,Discovery Island,Pandora,8
+AK,Pandora,Discovery Island,8
 AK,Asia,Theater in the Wild,5
 AK,Theater in the Wild,Asia,5
 AK,Discovery Island,Theater in the Wild,6
@@ -50,42 +50,42 @@ HS,Hollywood Boulevard,Animation Courtyard,4
 HS,Animation Courtyard,Hollywood Boulevard,4
 HS,Echo Lake,Commissary Lane,3
 HS,Commissary Lane,Echo Lake,3
-HS,Commissary Lane,Grand Avenue,3
-HS,Grand Avenue,Commissary Lane,3
+HS,Commissary Lane,Grand Avenue,2
+HS,Grand Avenue,Commissary Lane,2
 HS,Grand Avenue,Galaxys Edge,4
 HS,Galaxys Edge,Grand Avenue,4
 HS,Galaxys Edge,Echo Lake,4
 HS,Toy Story Land,Galaxys Edge,2
 HS,Animation Courtyard,Toy Story Land,5
 HS,Sunset Boulevard,Animation Courtyard,4
-EPCOT,World Celebration,World Discovery,3
+EPCOT,World Celebration,World Discovery,6
 EPCOT,World Nature,World Celebration,4
 EPCOT,World Celebration,Showcase Plaza,5
 EPCOT,Showcase Plaza,World Celebration,5
-EPCOT,World Nature,Showcase Plaza,4
-EPCOT,Showcase Plaza,World Nature,4
+EPCOT,World Nature,Showcase Plaza,7
+EPCOT,Showcase Plaza,World Nature,7
 EPCOT,Mexico,World Nature,6
 EPCOT,Norway,Mexico,4
-EPCOT,China,Norway,5
-EPCOT,China,Outpost,4
-EPCOT,Outpost,China,4
-EPCOT,Outpost,Germany,4
-EPCOT,Germany,Outpost,4
-EPCOT,Germany,Italy,4
-EPCOT,Italy,Germany,4
+EPCOT,China,Norway,3
+EPCOT,China,Outpost,3
+EPCOT,Outpost,China,3
+EPCOT,Outpost,Germany,2
+EPCOT,Germany,Outpost,2
+EPCOT,Germany,Italy,3
+EPCOT,Italy,Germany,3
 EPCOT,Italy,America,5
 EPCOT,America,Italy,5
 EPCOT,America,Japan,5
 EPCOT,Japan,America,5
-EPCOT,Japan,Morocco,4
-EPCOT,Morocco,Japan,4
+EPCOT,Japan,Morocco,3
+EPCOT,Morocco,Japan,3
 EPCOT,Morocco,France,4
 EPCOT,France,Morocco,4
 EPCOT,France,United Kingdom,5
 EPCOT,United Kingdom,France,5
 EPCOT,United Kingdom,Canada,4
 EPCOT,Canada,United Kingdom,4
-EPCOT,Canada,Showcase Plaza,5
-EPCOT,Showcase Plaza,Canada,5
+EPCOT,Canada,Showcase Plaza,4
+EPCOT,Showcase Plaza,Canada,4
 EPCOT,Showcase Plaza,Mexico,5
 EPCOT,Mexico,Showcase Plaza,5
