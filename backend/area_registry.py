@@ -1,63 +1,37 @@
 import pandas as pd
 from pathlib import Path
+from functools import lru_cache
 
 ROOT = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = ROOT / "data" / "area_registry.csv"
 
 
 def load_registry():
-    return pd.read_csv(
-        REGISTRY_PATH,
-        encoding="utf-8-sig",
-        keep_default_na=False
-    )
+    return pd.read_csv(REGISTRY_PATH, encoding="utf-8-sig", keep_default_na=False)
+
+
+@lru_cache(maxsize=4)
+def _registry_index(path):
+    aliases, names, routable = {}, {}, {}
+    for row in load_registry().to_dict("records"):
+        park, area_id = row["park"], row["area_id"]
+        names.setdefault((park, area_id), row["display_name"])
+        for field in ("area_id", "display_name", "geojson_name", "catalog_name", "graph_name"):
+            name = row[field]
+            if name:
+                aliases.setdefault((park, str(name).strip().casefold()), area_id)
+        if str(row["active"]).lower() == "true" and str(row["routable"]).lower() == "true":
+            routable.setdefault(park, set()).add(area_id)
+    return aliases, names, routable
 
 
 def normalize_area(park, area_name):
-    registry = load_registry()
-
-    rows = registry[
-        registry["park"] == park
-    ]
-
-    for _, row in rows.iterrows():
-
-        names = [
-            row["area_id"],
-            row["display_name"],
-            row["geojson_name"],
-            row["catalog_name"],
-            row["graph_name"]
-        ]
-
-        for name in names:
-
-            if (
-                name
-                and str(name).strip().casefold()
-                == str(area_name).strip().casefold()
-            ):
-                return row["area_id"]
-
-    return None
+    return _registry_index(REGISTRY_PATH)[0].get((park, str(area_name).strip().casefold()))
 
 
 def get_area_name(park, area_id):
-    registry = load_registry()
-
-    rows = registry[
-        (registry["park"] == park)
-        & (registry["area_id"] == area_id)
-    ]
-
-    if rows.empty:
-        return None
-
-    return rows.iloc[0]["display_name"]
+    return _registry_index(REGISTRY_PATH)[1].get((park, area_id))
 
 
 def get_routable_areas(park):
-    registry = load_registry()
-    active = registry["active"].astype(str).str.lower() == "true"
-    routable = registry["routable"].astype(str).str.lower() == "true"
-    return set(registry.loc[(registry["park"] == park) & active & routable, "area_id"])
+    return set(_registry_index(REGISTRY_PATH)[2].get(park, ()))

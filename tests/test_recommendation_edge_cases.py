@@ -29,7 +29,7 @@ def test_get_walking_minutes_without_valid_route(
 ):
     monkeypatch.setattr(
         rec, "get_walking_time",
-        lambda *args: walking_result
+        lambda *args, **kwargs: walking_result
     )
 
     assert rec.get_walking_minutes(
@@ -40,7 +40,7 @@ def test_get_walking_minutes_without_valid_route(
 def test_get_walking_minutes_returns_valid_route(monkeypatch):
     monkeypatch.setattr(
         rec, "get_walking_time",
-        lambda *args: 7
+        lambda *args, **kwargs: 7
     )
 
     assert rec.get_walking_minutes(
@@ -105,7 +105,7 @@ def test_recommend_returns_first_result(monkeypatch):
 
     monkeypatch.setattr(
         rec, "build_recommendations",
-        lambda *args: [expected]
+        lambda *args, **kwargs: [expected]
     )
 
     result = rec.recommend(
@@ -118,7 +118,7 @@ def test_recommend_returns_first_result(monkeypatch):
 def test_recommend_returns_message_when_empty(monkeypatch):
     monkeypatch.setattr(
         rec, "build_recommendations",
-        lambda *args: []
+        lambda *args, **kwargs: []
     )
 
     result = rec.recommend(
@@ -140,7 +140,7 @@ def test_recommend_top_assigns_ranks(monkeypatch):
 
     monkeypatch.setattr(
         rec, "build_recommendations",
-        lambda *args: recommendations
+        lambda *args, **kwargs: recommendations
     )
 
     result = rec.recommend_top(

@@ -192,8 +192,8 @@ def test_gps_recommendation_success(
         location_calls.append(kwargs)
         return LOCATION
 
-    def fake_recommend(*args):
-        recommendation_calls.append(args)
+    def fake_recommend(*args, **kwargs):
+        recommendation_calls.append((args, kwargs))
         return expected_result
 
     monkeypatch.setattr(
@@ -234,10 +234,8 @@ def test_gps_recommendation_success(
 
     assert recommendation_calls == [
         (
-            "MK",
-            "Main Street USA",
-            ["Haunted Mansion"],
-            "14:30",
+            ("MK", "Main Street USA", ["Haunted Mansion"], "14:30"),
+            {"origin": (28.417, -81.581)}
         )
     ]
 
@@ -406,7 +404,7 @@ def test_recommendation_service_error_returns_500(
         lambda **kwargs: LOCATION
     )
 
-    def fake_recommend(*args):
+    def fake_recommend(*args, **kwargs):
         raise RuntimeError("Unexpected recommendation error.")
 
     monkeypatch.setattr(

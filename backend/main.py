@@ -244,7 +244,8 @@ def gps_recommendation(
         request.park,
         location["area"],
         request.completed,
-        get_request_time(request)
+        get_request_time(request),
+        origin=(request.latitude, request.longitude)
     )
 
     return {
@@ -264,7 +265,8 @@ def gps_recommendations(
         request.park,
         location["area"],
         request.completed,
-        get_request_time(request)
+        get_request_time(request),
+        origin=(request.latitude, request.longitude)
     )
 
     return {

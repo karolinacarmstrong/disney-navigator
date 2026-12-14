@@ -15,6 +15,7 @@ from data_loader import (
 
 from queue_service import get_wait_times
 from area_graph import get_walking_time
+from walking_service import estimate_walk
 from scoring import wait_time_score
 
 
@@ -358,7 +359,8 @@ def build_recommendations(
     park,
     area,
     completed,
-    current_time
+    current_time,
+    origin=None
 ):
 
     now = get_current_time(current_time)
@@ -411,11 +413,8 @@ def build_recommendations(
                     wait_data.get("wait_time")
                 )
 
-        walking = get_walking_minutes(
-            park,
-            area,
-            item["area"]
-        )
+        walk = estimate_walk(park, area, item["area"], name, origin)
+        walking = walk["walking_minutes"]
 
         score = calculate_score(
             item["priority"],
@@ -451,6 +450,9 @@ def build_recommendations(
             "park": park,
             "area": item["area"],
             "walking_minutes": walking,
+            "walking_distance_m": walk["distance_m"],
+            "walking_quality": walk["quality"],
+            "walking_access_verified": walk["access_verified"],
             "data_quality": calculate_data_quality(
                 wait,
                 walking,
@@ -488,11 +490,8 @@ def build_recommendations(
         if is_completed(name, completed):
             continue
 
-        walking = get_walking_minutes(
-            park,
-            area,
-            show_area
-        )
+        walk = estimate_walk(park, area, show_area, name, origin)
+        walking = walk["walking_minutes"]
 
         # Cannot verify arrival without walking data.
         if walking is None:
@@ -554,6 +553,9 @@ def build_recommendations(
             "park": park,
             "area": show_area,
             "walking_minutes": walking,
+            "walking_distance_m": walk["distance_m"],
+            "walking_quality": walk["quality"],
+            "walking_access_verified": walk["access_verified"],
             "wait_time": None,
             "next_show_time": next_start.strftime("%H:%M"),
             "duration": int(next_session["duration"]),
@@ -587,11 +589,8 @@ def build_recommendations(
         if character_status == "unavailable":
             continue
 
-        walking = get_walking_minutes(
-            park,
-            area,
-            character["area"]
-        )
+        walk = estimate_walk(park, area, character["area"], name, origin)
+        walking = walk["walking_minutes"]
 
         score = calculate_score(
             character["priority"],
@@ -629,6 +628,9 @@ def build_recommendations(
             "park": park,
             "area": character["area"],
             "walking_minutes": walking,
+            "walking_distance_m": walk["distance_m"],
+            "walking_quality": walk["quality"],
+            "walking_access_verified": walk["access_verified"],
             "wait_time": None,
             "availability": character_status,
             "score": score,
@@ -663,11 +665,8 @@ def build_recommendations(
                 if not start <= now <= end:
                     continue
 
-        walking = get_walking_minutes(
-            park,
-            area,
-            visa["area"]
-        )
+        walk = estimate_walk(park, area, visa["area"], name, origin)
+        walking = walk["walking_minutes"]
 
         score = calculate_score(
             visa["priority"],
@@ -687,6 +686,9 @@ def build_recommendations(
             "park": park,
             "area": visa["area"],
             "walking_minutes": walking,
+            "walking_distance_m": walk["distance_m"],
+            "walking_quality": walk["quality"],
+            "walking_access_verified": walk["access_verified"],
             "wait_time": None,
             "score": score,
             "reasons": [
@@ -710,14 +712,16 @@ def recommend(
     park,
     area,
     completed,
-    current_time
+    current_time,
+    origin=None
 ):
 
     results = build_recommendations(
         park,
         area,
         completed,
-        current_time
+        current_time,
+        origin=origin
     )
 
     if not results:
@@ -735,13 +739,15 @@ def recommend_top(
     completed,
     current_time,
     limit=4,
-    max_walking=None
+    max_walking=None,
+    origin=None
 ):
     results = build_recommendations(
         park,
         area,
         completed,
-        current_time
+        current_time,
+        origin=origin
     )
 
     # Filter all recommendations before selecting Top 4.

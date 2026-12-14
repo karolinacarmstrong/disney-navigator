@@ -1,8 +1,12 @@
 import heapq
 import math
+from functools import lru_cache
 
 from data_loader import area_connections
 from area_registry import normalize_area, get_routable_areas
+
+# The production catalog is static for the lifetime of the process.
+_DEFAULT_CONNECTIONS = area_connections
 
 
 def canonical_area(park, area):
@@ -58,6 +62,11 @@ def build_graph(park):
     return graph
 
 
+@lru_cache(maxsize=4)
+def _cached_graph(park):
+    return build_graph(park)
+
+
 def get_walking_time(park, current_area, target_area):
     """
     Calculates the shortest walking time using Dijkstra.
@@ -76,7 +85,8 @@ def get_walking_time(park, current_area, target_area):
     if start == destination:
         return 0
 
-    graph = build_graph(park)
+    graph = (_cached_graph(park) if area_connections is _DEFAULT_CONNECTIONS
+             else build_graph(park))
 
     if start not in graph or destination not in graph:
         return None

@@ -167,3 +167,34 @@ def test_real_graph_connectivity(park):
                     pending.append(end)
         assert visited == set(graph)
         assert all(start in graph[end] for end in graph[start])
+
+
+def test_production_graph_cached(monkeypatch):
+    from unittest.mock import Mock
+    area_graph._cached_graph.cache_clear()
+    builder = Mock(wraps=area_graph.build_graph)
+    monkeypatch.setattr(area_graph, "build_graph", builder)
+    try:
+        for _ in range(3):
+            assert area_graph.get_walking_time("MK", "Adventureland", "Frontierland") == 2
+        assert builder.call_count == 1
+    finally:
+        area_graph._cached_graph.cache_clear()
+
+
+def test_registry_index_cached(monkeypatch):
+    import area_registry
+    from unittest.mock import Mock
+    area_registry._registry_index.cache_clear()
+    loader = Mock(wraps=area_registry.load_registry)
+    monkeypatch.setattr(area_registry, "load_registry", loader)
+    try:
+        for _ in range(3):
+            assert area_registry.normalize_area("MK", " fantasyLAND ") == "MK_FANTASYLAND"
+            assert "MK_FANTASYLAND" in area_registry.get_routable_areas("MK")
+        assert loader.call_count == 1
+        areas = area_registry.get_routable_areas("MK")
+        areas.clear()
+        assert "MK_FANTASYLAND" in area_registry.get_routable_areas("MK")
+    finally:
+        area_registry._registry_index.cache_clear()

@@ -2,6 +2,10 @@
 import recommendation as rec
 
 
+def walk_result(minutes):
+    return {"walking_minutes": minutes, "distance_m": None, "quality": "area_estimate" if minutes is not None else "unknown", "access_verified": False}
+
+
 def configure_data(monkeypatch, attractions=None, shows=None, walking=0, waits=None):
     monkeypatch.setattr(
         rec, "attractions",
@@ -41,7 +45,7 @@ def configure_data(monkeypatch, attractions=None, shows=None, walking=0, waits=N
     )
 
     monkeypatch.setattr(rec, "get_wait_times", lambda park: waits or {})
-    monkeypatch.setattr(rec, "get_walking_minutes", lambda *args: walking)
+    monkeypatch.setattr(rec, "estimate_walk", lambda *args: walk_result(walking))
     monkeypatch.setattr(rec, "get_character_availability", lambda *args: "unknown")
 
 
@@ -268,7 +272,7 @@ def test_attraction_filters_scores_and_reasons(monkeypatch):
         }.get(target_area)
 
     monkeypatch.setattr(
-        rec, "get_walking_minutes", walking_time
+        rec, "estimate_walk", lambda park, area, target, *args: walk_result(walking_time(park, area, target))
     )
 
     result = rec.build_recommendations(
@@ -345,3 +349,20 @@ def test_show_recommendation_includes_same_area_reason(monkeypatch):
     assert show["next_show_time"] == "10:00"
     assert show["walking_minutes"] == 0
     assert "Same area" in show["reasons"]
+
+
+def test_real_walking_service_in_recommendations(monkeypatch):
+    from walking_service import estimate_walk
+    configure_data(monkeypatch, attractions=[("AK", "Africa", "Kilimanjaro Safaris", "ride", 1)])
+    monkeypatch.setattr(rec, "estimate_walk", estimate_walk)
+    manual = rec.recommend("AK", "Africa", [], "09:00")
+    assert manual["walking_minutes"] is None
+    assert manual["walking_quality"] == "unknown"
+    gps = rec.recommend("AK", "Africa", [], "09:00", origin=(28.3597746, -81.5924074))
+    assert gps["walking_quality"] == "osm_candidate"
+    assert gps["walking_minutes"] >= 1
+    assert gps["walking_access_verified"] is False
+    assert gps["walking_distance_m"] >= 0
+    fallback = rec.recommend("AK", "Asia", [], "09:00")
+    assert fallback["walking_quality"] == "area_estimate"
+    assert fallback["walking_minutes"] > 0
