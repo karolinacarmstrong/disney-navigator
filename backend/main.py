@@ -13,6 +13,8 @@ from recommendation import recommend
 from recommendations import recommend_top
 from queue_service import get_wait_times
 from location_service import identify_area
+from navigation_service import navigate
+from typing import Literal
 from area_registry import get_routable_areas
 from opportunity_service import find_opportunities
 from notification_engine import notification_engine
@@ -69,7 +71,7 @@ async def validation_exception_handler(request, exc):
         status_code=422,
         content={"detail": errors}
     )
-    
+
 class GPSRecommendationRequest(BaseModel):
     park: str
 
@@ -99,6 +101,22 @@ class GPSRecommendationRequest(BaseModel):
             raise ValueError("GPS coordinates must be finite numbers.")
 
         return value
+
+class NavigationRequest(BaseModel):
+    park: Literal["AK", "EPCOT", "HS", "MK"]
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False, strict=True)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False, strict=True)
+    attraction: str = Field(min_length=1, max_length=300)
+
+
+@app.post("/navigation/route")
+def navigation_route(request: NavigationRequest):
+    try:
+        return navigate(request.park, (request.latitude, request.longitude),
+                        request.attraction)
+    except (OSError, ValueError, KeyError, TypeError):
+        raise HTTPException(status_code=503, detail="Navigation data unavailable")
+
 
 class OpportunityRequest(BaseModel):
     park: str

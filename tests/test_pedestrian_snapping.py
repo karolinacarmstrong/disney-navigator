@@ -48,3 +48,36 @@ def test_invalid(point):
 
 def test_invalid_speed():
     with pytest.raises(ValueError): route_coordinates(graph(),(28.,-81.),(28.,-81.),speed_m_s=0)
+
+
+def test_path_virtual_points_and_offsets():
+    g = graph()
+    result = route_coordinates(g, (28.0001, -80.9998), (28.0001, -80.9992))
+    path = result['path_coordinates']
+    assert len(path) == 2
+    assert path[0] == pytest.approx([28., -80.9998], abs=1e-6)
+    assert path[-1] == pytest.approx([28., -80.9992], abs=1e-6)
+    assert result['origin_offset_m'] > 0
+    assert result['destination_offset_m'] > 0
+    assert g == graph()
+
+
+def test_path_preserves_corner():
+    g = graph()
+    g['coordinates'][3] = (28.001, -80.999)
+    g['edges'][2][3] = 110.
+    g['edges'][3] = {}
+    result = route_coordinates(g, (28., -81.), (28.001, -80.999))
+    assert result['path_coordinates'] == [[28., -81.], [28., -80.999], [28.001, -80.999]]
+    assert result['network_distance_m'] == pytest.approx(210.)
+
+
+def test_path_reverse_order():
+    result = route_coordinates(graph(), (28., -80.9992), (28., -80.9998))
+    assert result['path_coordinates'][0][1] > result['path_coordinates'][-1][1]
+
+
+def test_path_same_point():
+    result = route_coordinates(graph(), (28., -80.9995), (28., -80.9995))
+    assert len(result['path_coordinates']) == 1
+    assert result['network_distance_m'] == 0

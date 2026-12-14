@@ -8,6 +8,7 @@ from pedestrian_graph import coordinate
 from pedestrian_routing import shortest_path
 
 PROJECT = Transformer.from_crs(4326, 32617, always_xy=True)
+UNPROJECT = Transformer.from_crs(32617, 4326, always_xy=True)
 DATA = Path(__file__).resolve().parents[1] / 'data' / 'pedestrian'
 
 
@@ -57,6 +58,7 @@ def route_coordinates(graph, origin, destination, max_distance_m=25, speed_m_s=1
     if start is None or end is None:
         return None
     edges = {n: dict(v) for n, v in graph['edges'].items()}
+    coordinates = dict(graph['coordinates'])
     virtual = min(edges, default=0)-1
     groups = {}
     ids = []
@@ -66,6 +68,12 @@ def route_coordinates(graph, origin, destination, max_distance_m=25, speed_m_s=1
         else:
             n = virtual; virtual -= 1
             edges[n] = {}
+            alat, alon = coordinates[a]
+            blat, blon = coordinates[b]
+            ax, ay = PROJECT.transform(alon, alat)
+            bx, by = PROJECT.transform(blon, blat)
+            lon, lat = UNPROJECT.transform(ax + t*(bx-ax), ay + t*(by-ay))
+            coordinates[n] = (lat, lon)
             groups.setdefault((a,b), []).append((t,n))
             ids.append(n)
     for (a,b), points in groups.items():
@@ -80,7 +88,14 @@ def route_coordinates(graph, origin, destination, max_distance_m=25, speed_m_s=1
         return None
     distance = result['distance_m']
     total = distance + start[0] + end[0]
-    return {'network_distance_m': distance, 'estimated_distance_m': total,
+    # Only graph geometry: offsets are estimates, not verified walking links.
+    path = []
+    for node in result['nodes']:
+        point = list(coordinates[node])
+        if not path or point != path[-1]:
+            path.append(point)
+    return {'path_coordinates': path,
+            'network_distance_m': distance, 'estimated_distance_m': total,
             'origin_offset_m': start[0], 'destination_offset_m': end[0],
             'estimated_minutes': total / speed_m_s / 60,
             'quality': 'osm_candidate', 'access_verified': False}
