@@ -1,5 +1,10 @@
 import 'dart:async';
+
+import 'location_write_queue.dart';
+
 import 'dart:convert';
+
+import 'gps_quality.dart';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -63,6 +68,8 @@ class _NavigatorHomeState extends State<NavigatorHome>
       'France',
       'United Kingdom',
       'Canada',
+      'Showcase Plaza',
+      'Outpost',
     ],
     'HS': [
       'Hollywood Boulevard',
@@ -128,6 +135,8 @@ class _NavigatorHomeState extends State<NavigatorHome>
     'EPCOT_FRANCE': 'France',
     'EPCOT_UK': 'United Kingdom',
     'EPCOT_CANADA': 'Canada',
+    'EPCOT_SHOWCASE_PLAZA': 'Showcase Plaza',
+    'EPCOT_OUTPOST': 'Outpost',
   };
 
   String selectedPark = 'AK';
@@ -149,6 +158,28 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
   Position? currentPosition;
 
+  GpsQuality evaluatePosition(Position position) {
+    return GpsPolicy.evaluate(
+      latitude: position.latitude,
+      longitude: position.longitude,
+      accuracy: position.accuracy,
+      timestamp: position.timestamp,
+      now: DateTime.now(),
+    );
+  }
+
+  void invalidateAutomaticPosition(String message) {
+    ++_requestVersion;
+
+    setState(() {
+      currentPosition = null;
+      recommendations = [];
+      loading = false;
+      errorMessage = null;
+      locationMessage = message;
+    });
+  }
+
   List<dynamic> recommendations = [];
   final Set<String> completed = {};
 
@@ -157,6 +188,9 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
   int _requestVersion = 0;
   int _locationVersion = 0;
+
+  final _locationWrites = LocationWriteQueue();
+  bool _manualLocationSaved = false;
 
   @override
   void initState() {
@@ -175,13 +209,30 @@ class _NavigatorHomeState extends State<NavigatorHome>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appActive = state == AppLifecycleState.resumed;
 
-    if (_appActive) {
-      if (automaticLocation) {
-        updateAutomaticLocation();
-      }
+    if (!_appActive) {
+      ++_requestVersion;
+      ++_locationVersion;
 
-      if (visitReady && !loading) {
+      setState(() {
+        loading = false;
+        locationLoading = false;
+
+        if (automaticLocation) {
+          currentPosition = null;
+          recommendations = [];
+        }
+      });
+
+      return;
+    }
+
+    if (automaticLocation) {
+      updateAutomaticLocation();
+    } else if (visitReady && !loading) {
+      if (_manualLocationSaved) {
         loadRecommendations();
+      } else {
+        saveManualLocation();
       }
     }
   }
@@ -197,7 +248,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
     });
 
     _recommendationTimer = Timer.periodic(const Duration(minutes: 2), (_) {
-      if (_appActive && visitReady && !loading) {
+      if (_appActive && visitReady && !loading && !locationLoading) {
         loadRecommendations();
       }
     });
@@ -224,10 +275,8 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
     if (automaticLocation) {
       await updateAutomaticLocation();
-    }
-
-    if (visitReady && !loading) {
-      await loadRecommendations();
+    } else if (visitReady && !loading) {
+      await saveManualLocation();
     }
   }
 
@@ -351,24 +400,60 @@ class _NavigatorHomeState extends State<NavigatorHome>
     setState(() {
       locationLoading = true;
       locationMessage = null;
+
+      if (currentPosition != null &&
+          evaluatePosition(currentPosition!) == GpsQuality.unusable) {
+        currentPosition = null;
+        recommendations = [];
+        loading = false;
+        ++_requestVersion;
+      }
     });
 
     try {
       final enabled = await Geolocator.isLocationServiceEnabled();
 
+      if (!mounted || !automaticLocation || version != _locationVersion) {
+        return;
+      }
+
       if (!enabled) {
-        throw Exception('Location services disabled');
+        invalidateAutomaticPosition(
+          'Location services are disabled. '
+          'Enable GPS or select your location manually.',
+        );
+        return;
       }
 
       var permission = await Geolocator.checkPermission();
+
+      if (!mounted || !automaticLocation || version != _locationVersion) {
+        return;
+      }
 
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
 
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw Exception('Location permission denied');
+      if (!mounted || !automaticLocation || version != _locationVersion) {
+        return;
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        invalidateAutomaticPosition(
+          'Location permission is blocked. '
+          'Enable location permission in your device settings '
+          'or select your location manually.',
+        );
+        return;
+      }
+
+      if (permission == LocationPermission.denied) {
+        invalidateAutomaticPosition(
+          'Location permission denied. '
+          'You can select your location manually.',
+        );
+        return;
       }
 
       final position = await Geolocator.getCurrentPosition(
@@ -377,6 +462,18 @@ class _NavigatorHomeState extends State<NavigatorHome>
           timeLimit: Duration(seconds: 15),
         ),
       );
+
+      if (!mounted || !automaticLocation || version != _locationVersion) {
+        return;
+      }
+
+      if (evaluatePosition(position) == GpsQuality.unusable) {
+        invalidateAutomaticPosition(
+          'GPS position is inaccurate or outdated. '
+          'Try again or select your location manually.',
+        );
+        return;
+      }
 
       final uri = Uri.parse('$apiUrl/location/auto').replace(
         queryParameters: {
@@ -392,13 +489,11 @@ class _NavigatorHomeState extends State<NavigatorHome>
       }
 
       if (response.statusCode == 404) {
-        setState(() {
-          currentPosition = position;
-          locationMessage =
-              'You are outside Walt Disney World. '
-              'Automatic park recommendations will activate '
-              'when you enter a supported park.';
-        });
+        invalidateAutomaticPosition(
+          'GPS location is outside a supported park area '
+          'or could not be identified reliably. '
+          'Try again or select your location manually.',
+        );
 
         return;
       }
@@ -432,19 +527,38 @@ class _NavigatorHomeState extends State<NavigatorHome>
         throw Exception('Unknown area');
       }
 
-      // Save verified GPS location to the visitor database.
+      final boundaryDistance = location['distance_meters'];
+
+      if (boundaryDistance is! num ||
+          !boundaryDistance.isFinite ||
+          boundaryDistance <= position.accuracy) {
+        invalidateAutomaticPosition(
+          'GPS location is too close to an area boundary. '
+          'Try again or select your location manually.',
+        );
+        return;
+      }
+
+      // Save accepted GPS location to the visitor database.
       if (visitReady) {
-        final saveResponse = await http
-            .post(
-              Uri.parse('$apiUrl/visits/$visitId/location'),
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({
-                'park': park,
-                'latitude': position.latitude,
-                'longitude': position.longitude,
-              }),
-            )
-            .timeout(const Duration(seconds: 15));
+        final saveResponse = await _locationWrites.enqueue<http.Response>(
+          isCurrent: () =>
+              mounted &&
+              automaticLocation &&
+              version == _locationVersion &&
+              evaluatePosition(position) != GpsQuality.unusable,
+          operation: () => http.post(
+            Uri.parse('$apiUrl/visits/$visitId/location'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'park': park,
+              'latitude': position.latitude,
+              'longitude': position.longitude,
+            }),
+          ),
+        );
+
+        if (saveResponse == null) return;
 
         if (saveResponse.statusCode != 200) {
           throw Exception(
@@ -458,16 +572,34 @@ class _NavigatorHomeState extends State<NavigatorHome>
         return;
       }
 
-      final changed = selectedPark != park || selectedArea != area;
+      final quality = evaluatePosition(position);
+
+      if (quality == GpsQuality.unusable) {
+        invalidateAutomaticPosition(
+          'GPS position expired. Please update your location.',
+        );
+        return;
+      }
+
+      ++_requestVersion;
 
       setState(() {
         currentPosition = position;
         selectedPark = park;
         selectedArea = area;
-        locationMessage = 'GPS: ${parkNames[park]} - $area';
+        recommendations = [];
+        loading = false;
+
+        final mode = quality == GpsQuality.precise
+            ? 'GPS routing'
+            : 'Area estimate';
+
+        locationMessage =
+            '$mode: ${parkNames[park]} - $area '
+            '(${position.accuracy.round()} m accuracy)';
       });
 
-      if (changed && visitReady) {
+      if (visitReady) {
         await loadRecommendations();
       }
     } catch (error) {
@@ -475,11 +607,23 @@ class _NavigatorHomeState extends State<NavigatorHome>
         return;
       }
 
-      setState(() {
-        locationMessage =
+      String message;
+
+      if (error is TimeoutException) {
+        message =
+            'Location request timed out. '
+            'Try again or select your location manually.';
+      } else if (error is http.ClientException) {
+        message =
+            'Could not connect to Disney Navigator server. '
+            'Check your internet connection and try again.';
+      } else {
+        message =
             'Automatic location unavailable. '
-            'You can use manual location.';
-      });
+            'Try again or select your location manually.';
+      }
+
+      invalidateAutomaticPosition(message);
     } finally {
       if (mounted && version == _locationVersion) {
         setState(() {
@@ -494,7 +638,26 @@ class _NavigatorHomeState extends State<NavigatorHome>
   // ==========================================
 
   Future<void> loadRecommendations() async {
-    if (!visitReady) return;
+    if (!visitReady || !mounted || !_appActive) return;
+
+    if (!automaticLocation && !_manualLocationSaved) return;
+
+    final position = currentPosition;
+
+    if (automaticLocation &&
+        (position == null ||
+            evaluatePosition(position) == GpsQuality.unusable)) {
+      invalidateAutomaticPosition(
+        'Waiting for a valid GPS location. '
+        'Update your location or use manual selection.',
+      );
+      return;
+    }
+
+    final useGps =
+        automaticLocation &&
+        position != null &&
+        evaluatePosition(position) == GpsQuality.precise;
 
     final version = ++_requestVersion;
     final park = selectedPark;
@@ -507,7 +670,9 @@ class _NavigatorHomeState extends State<NavigatorHome>
     });
 
     try {
-      final uri = Uri.parse('$apiUrl/recommendations')
+      final endpoint = useGps ? 'recommendations/gps' : 'recommendations';
+
+      final uri = Uri.parse('$apiUrl/$endpoint')
           .replace(queryParameters: nearby ? {'max_walking': '10'} : null);
 
       final response = await http
@@ -516,7 +681,11 @@ class _NavigatorHomeState extends State<NavigatorHome>
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'park': park,
-              'area': area,
+              if (useGps) ...{
+                'latitude': position.latitude,
+                'longitude': position.longitude,
+              } else
+                'area': area,
               'completed': completed.toList(),
             }),
           )
@@ -529,21 +698,47 @@ class _NavigatorHomeState extends State<NavigatorHome>
       }
 
       final data = jsonDecode(response.body);
+      dynamic items = data;
 
-      if (data is! List) {
+      if (useGps) {
+        if (data is! Map || data['location'] is! Map) {
+          throw const FormatException('Unexpected GPS response');
+        }
+
+        final location = data['location'] as Map;
+
+        if (location['park'] != park ||
+            canonicalAreas[location['area_id']] != area) {
+          throw const FormatException('GPS area mismatch');
+        }
+
+        items = data['recommendations'];
+      }
+
+      if (items is! List) {
         throw const FormatException('Unexpected recommendation response');
       }
 
+      if (automaticLocation &&
+          (position == null ||
+              evaluatePosition(position) == GpsQuality.unusable)) {
+        invalidateAutomaticPosition(
+          'GPS position expired. Please update your location.',
+        );
+        return;
+      }
+
       setState(() {
-        recommendations = data;
+        recommendations = items;
       });
     } catch (error) {
       if (!mounted || version != _requestVersion) return;
 
       setState(() {
+        recommendations = [];
         errorMessage =
-            'Could not load recommendations. '
-            'Check the FastAPI connection.';
+            'Could not load updated recommendations. '
+            'Check your internet connection and try again.';
       });
     } finally {
       if (mounted && version == _requestVersion) {
@@ -558,19 +753,97 @@ class _NavigatorHomeState extends State<NavigatorHome>
   // MANUAL LOCATION
   // ==========================================
 
+  Future<void> saveManualLocation() async {
+    if (!mounted || !visitReady || automaticLocation) return;
+
+    final version = ++_locationVersion;
+    final park = selectedPark;
+    final area = selectedArea;
+
+    ++_requestVersion;
+
+    setState(() {
+      _manualLocationSaved = false;
+      locationLoading = true;
+      loading = false;
+      currentPosition = null;
+      recommendations = [];
+      errorMessage = null;
+      locationMessage = 'Saving manual location...';
+    });
+
+    try {
+      final response = await _locationWrites.enqueue<http.Response>(
+        isCurrent: () =>
+            mounted && !automaticLocation && version == _locationVersion,
+        operation: () => http.post(
+          Uri.parse('$apiUrl/visits/$visitId/location/manual'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'park': park, 'area': area}),
+        ),
+      );
+
+      if (response == null) return;
+
+      if (!mounted || automaticLocation || version != _locationVersion) {
+        return;
+      }
+
+      if (response.statusCode != 200) {
+        throw Exception('Could not save manual location');
+      }
+
+      final data = jsonDecode(response.body);
+
+      if (data is! Map ||
+          data['park'] != park ||
+          canonicalAreas[data['area']] != area ||
+          !data.containsKey('latitude') ||
+          !data.containsKey('longitude') ||
+          !data.containsKey('location_updated_at') ||
+          data['latitude'] != null ||
+          data['longitude'] != null ||
+          data['location_updated_at'] != null) {
+        throw Exception('Invalid manual location response');
+      }
+
+      setState(() {
+        locationLoading = false;
+        _manualLocationSaved = true;
+        locationMessage = 'Manual location saved.';
+      });
+
+      await loadRecommendations();
+    } catch (error) {
+      if (!mounted || automaticLocation || version != _locationVersion) {
+        return;
+      }
+
+      setState(() {
+        locationLoading = false;
+        recommendations = [];
+        locationMessage =
+            'Could not save manual location. '
+            'Check your connection and select the location again.';
+      });
+    }
+  }
+
   void changePark(String park) {
     ++_locationVersion;
     ++_requestVersion;
 
     setState(() {
       automaticLocation = false;
+      currentPosition = null;
+      locationLoading = false;
       selectedPark = park;
       selectedArea = parkAreas[park]!.first;
       recommendations = [];
       locationMessage = 'Manual location selected.';
     });
 
-    loadRecommendations();
+    saveManualLocation();
   }
 
   void changeArea(String area) {
@@ -579,12 +852,14 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
     setState(() {
       automaticLocation = false;
+      currentPosition = null;
+      locationLoading = false;
       selectedArea = area;
       recommendations = [];
       locationMessage = 'Manual location selected.';
     });
 
-    loadRecommendations();
+    saveManualLocation();
   }
 
   // ==========================================
@@ -837,13 +1112,23 @@ class _NavigatorHomeState extends State<NavigatorHome>
                 value: automaticLocation,
                 onChanged: (value) {
                   ++_locationVersion;
+                  ++_requestVersion;
 
                   setState(() {
                     automaticLocation = value;
+                    currentPosition = null;
+                    locationLoading = false;
+                    loading = false;
+                    recommendations = [];
+                    locationMessage = value
+                        ? 'Waiting for GPS location.'
+                        : 'Manual location selected.';
                   });
 
                   if (value) {
                     updateAutomaticLocation();
+                  } else {
+                    saveManualLocation();
                   }
                 },
               ),
@@ -859,11 +1144,17 @@ class _NavigatorHomeState extends State<NavigatorHome>
               const SizedBox(height: 12),
 
               OutlinedButton.icon(
-                onPressed: locationLoading || !automaticLocation
+                onPressed: locationLoading || !visitReady
                     ? null
-                    : updateAutomaticLocation,
+                    : automaticLocation
+                    ? updateAutomaticLocation
+                    : saveManualLocation,
                 icon: const Icon(Icons.my_location),
-                label: const Text('Update my location'),
+                label: Text(
+                  automaticLocation
+                      ? 'Update my location'
+                      : 'Save manual location',
+                ),
               ),
 
               const SizedBox(height: 16),

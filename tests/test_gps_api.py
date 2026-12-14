@@ -1,4 +1,4 @@
-﻿import json
+import json
 import pytest
 from fastapi.testclient import TestClient
 import main
@@ -15,6 +15,7 @@ def client():
 LOCATION = {
     "park": "MK",
     "area": "Main Street USA",
+    "area_id": "MK_MAIN_STREET",
     "distance_meters": 120.0,
 }
 
@@ -235,7 +236,11 @@ def test_gps_recommendation_success(
     assert recommendation_calls == [
         (
             ("MK", "Main Street USA", ["Haunted Mansion"], "14:30"),
-            {"origin": (28.417, -81.581)}
+            (
+                {"origin": (28.417, -81.581), "max_walking": None}
+                if service_name == "recommend_top"
+                else {"origin": (28.417, -81.581)}
+            )
         )
     ]
 
@@ -423,3 +428,258 @@ def test_recommendation_service_error_returns_500(
     )
 
     assert response.status_code == 500
+
+
+@pytest.mark.parametrize("max_walking", [0, 10, 30, 120])
+def test_gps_max_walking_forwarded(
+    client, monkeypatch, max_walking
+):
+    calls = []
+
+    monkeypatch.setattr(
+        main, "identify_area",
+        lambda **kwargs: LOCATION
+    )
+
+    def fake_recommend(*args, **kwargs):
+        calls.append((args, kwargs))
+        return []
+
+    monkeypatch.setattr(
+        main, "recommend_top", fake_recommend
+    )
+
+    response = client.post(
+        "/recommendations/gps",
+        params={"max_walking": max_walking},
+        json={
+            "park": "MK",
+            "latitude": 28.417,
+            "longitude": -81.581,
+            "completed": [],
+            "current_time": "14:30"
+        }
+    )
+
+    assert response.status_code == 200
+    assert len(calls) == 1
+    assert calls[0][1]["max_walking"] == max_walking
+    assert calls[0][1]["origin"] == (28.417, -81.581)
+
+
+@pytest.mark.parametrize(
+    "max_walking", [-1, 121, "invalid", "2.5"]
+)
+def test_gps_invalid_max_walking(
+    client, monkeypatch, max_walking
+):
+    calls = []
+
+    def fake_identify(**kwargs):
+        calls.append(kwargs)
+        return LOCATION
+
+    monkeypatch.setattr(
+        main, "identify_area", fake_identify
+    )
+
+    response = client.post(
+        "/recommendations/gps",
+        params={"max_walking": max_walking},
+        json={
+            "park": "MK",
+            "latitude": 28.417,
+            "longitude": -81.581,
+            "completed": [],
+            "current_time": "14:30"
+        }
+    )
+
+    assert response.status_code == 422
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "latitude, longitude",
+    [
+        (91, -81.581),
+        (-91, -81.581),
+        (28.417, 181),
+        (28.417, -181),
+        ("nan", -81.581),
+        ("inf", -81.581),
+        ("-inf", -81.581),
+        (28.417, "nan"),
+        (28.417, "inf"),
+        (28.417, "-inf"),
+    ]
+)
+def test_auto_location_invalid_coordinates(
+    client, monkeypatch, latitude, longitude
+):
+    calls = []
+
+    def fake_identify(**kwargs):
+        calls.append(kwargs)
+        return LOCATION
+
+    monkeypatch.setattr(
+        main, "identify_area", fake_identify
+    )
+
+    response = client.get(
+        "/location/auto",
+        params={
+            "latitude": latitude,
+            "longitude": longitude
+        }
+    )
+
+    assert response.status_code == 422
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "park, area_id, expected",
+    [
+        ("MK", "MK_MAIN_STREET", True),
+        ("AK", "AK_ASIA", True),
+        ("HS", "HS_GALAXYS_EDGE", True),
+        ("EPCOT", "EPCOT_CELEBRATION", True),
+        ("EPCOT", "EPCOT_EVENT_CENTER", False),
+        ("MK", "UNKNOWN_AREA", False),
+        ("MK", "AK_ASIA", False),
+        ("MK", None, False),
+        ("UNKNOWN", "MK_MAIN_STREET", False),
+    ]
+)
+def test_routable_location_validation(
+    park, area_id, expected
+):
+    assert main.is_routable_location({
+        "park": park,
+        "area_id": area_id
+    }) is expected
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        None,
+        {},
+        {"park": "MK"},
+        {"area_id": "MK_MAIN_STREET"},
+    ]
+)
+def test_incomplete_routable_location(location):
+    assert main.is_routable_location(location) is False
+
+
+@pytest.mark.parametrize(
+    "area_id",
+    [
+        None,
+        "EPCOT_EVENT_CENTER",
+        "UNKNOWN_AREA"
+    ]
+)
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "/recommend/gps",
+        "/recommendations/gps"
+    ]
+)
+def test_gps_rejects_non_routable_area(
+    client, monkeypatch, area_id, endpoint
+):
+    monkeypatch.setattr(
+        main,
+        "identify_area",
+        lambda **kwargs: {
+            "park": "EPCOT",
+            "area": "Event Center",
+            "area_id": area_id,
+            "distance_meters": 30.0
+        }
+    )
+
+    calls = []
+
+    def fake_recommend(*args, **kwargs):
+        calls.append((args, kwargs))
+        return []
+
+    monkeypatch.setattr(
+        main, "recommend", fake_recommend
+    )
+
+    monkeypatch.setattr(
+        main, "recommend_top", fake_recommend
+    )
+
+    response = client.post(
+        endpoint,
+        json={
+            "park": "EPCOT",
+            "latitude": 28.37,
+            "longitude": -81.55,
+            "completed": [],
+            "current_time": "12:00"
+        }
+    )
+
+    assert response.status_code == 404
+    assert calls == []
+
+
+def test_auto_location_rejects_non_routable_area(
+    client, monkeypatch
+):
+    def fake_identify(**kwargs):
+        if kwargs["park"] == "EPCOT":
+            return {
+                "park": "EPCOT",
+                "area": "Event Center",
+                "area_id": "EPCOT_EVENT_CENTER",
+                "distance_meters": 30.0
+            }
+        return None
+
+    monkeypatch.setattr(
+        main, "identify_area", fake_identify
+    )
+
+    response = client.get(
+        "/location/auto",
+        params={
+            "latitude": 28.37,
+            "longitude": -81.55
+        }
+    )
+
+    assert response.status_code == 404
+
+
+def test_auto_location_accepts_routable_area(
+    client, monkeypatch
+):
+    def fake_identify(**kwargs):
+        if kwargs["park"] == "MK":
+            return LOCATION
+        return None
+
+    monkeypatch.setattr(
+        main, "identify_area", fake_identify
+    )
+
+    response = client.get(
+        "/location/auto",
+        params={
+            "latitude": 28.417,
+            "longitude": -81.581
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["location"] == LOCATION

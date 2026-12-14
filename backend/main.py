@@ -13,12 +13,14 @@ from recommendation import recommend
 from recommendations import recommend_top
 from queue_service import get_wait_times
 from location_service import identify_area
+from area_registry import get_routable_areas
 from opportunity_service import find_opportunities
 from notification_engine import notification_engine
 from queue_drop_service import find_queue_drops
 from queue_monitor import queue_monitor
 from visit_state import (
     save_visit,
+    save_visit_location,
     get_visit,
     mark_completed,
     get_connection,
@@ -110,6 +112,23 @@ def get_request_time(request):
     )
 
 
+
+def is_routable_location(location):
+    if not isinstance(location, dict):
+        return False
+
+    park = location.get("park")
+    area_id = location.get("area_id")
+
+    if park not in {"AK", "EPCOT", "HS", "MK"}:
+        return False
+
+    if not isinstance(area_id, str):
+        return False
+
+    return area_id in get_routable_areas(park)
+
+
 def get_gps_location(request):
 
     try:
@@ -132,6 +151,12 @@ def get_gps_location(request):
                 "Could not identify a registered park area. "
                 "Check the GPS coordinates and park reference data."
             )
+        )
+
+    if not is_routable_location(location):
+        raise HTTPException(
+            status_code=404,
+            detail="Location is not in a routable park area."
         )
 
     return location
@@ -256,8 +281,14 @@ def gps_recommendation(
 
 @app.post("/recommendations/gps")
 def gps_recommendations(
-    request: GPSRecommendationRequest
+    request: GPSRecommendationRequest,
+    max_walking: int | None = None
 ):
+    if max_walking is not None and not 0 <= max_walking <= 120:
+        raise HTTPException(
+            status_code=422,
+            detail="max_walking must be between 0 and 120"
+        )
 
     location = get_gps_location(request)
 
@@ -266,7 +297,8 @@ def gps_recommendations(
         location["area"],
         request.completed,
         get_request_time(request),
-        origin=(request.latitude, request.longitude)
+        origin=(request.latitude, request.longitude),
+        max_walking=max_walking
     )
 
     return {
@@ -430,6 +462,11 @@ class CompletedRequest(BaseModel):
     attraction: str = Field(min_length=1)
 
 
+class ManualVisitLocationRequest(BaseModel):
+    park: str = Field(min_length=1)
+    area: str = Field(min_length=1)
+
+
 class VisitLocationRequest(BaseModel):
     park: str
     latitude: float = Field(ge=-90, le=90)
@@ -511,18 +548,39 @@ def update_visit_location(
     location = get_gps_location(request)
 
     try:
-        return save_visit(
+        return save_visit_location(
             user_id=user_id,
             park=request.park,
-            area=location["area"],
+            area=location["area_id"],
             latitude=request.latitude,
-            longitude=request.longitude,
-            completed=existing["completed"],
-            notifications_enabled=existing["notifications_enabled"],
-            active=existing["active"]
+            longitude=request.longitude
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
+
+
+@app.post("/visits/{user_id}/location/manual")
+def update_manual_visit_location(
+    user_id: str,
+    request: ManualVisitLocationRequest
+):
+    if get_visit(user_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Visit not found"
+        )
+
+    try:
+        return save_visit_location(
+            user_id=user_id,
+            park=request.park,
+            area=request.area
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
 
 
 @app.post("/visits/{user_id}/stop")
@@ -615,6 +673,17 @@ def automatic_location(
     latitude: float,
     longitude: float
 ):
+    if (
+        not math.isfinite(latitude)
+        or not math.isfinite(longitude)
+        or not -90 <= latitude <= 90
+        or not -180 <= longitude <= 180
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid GPS coordinates"
+        )
+
     parks = ["AK", "EPCOT", "HS", "MK"]
 
     for park in parks:
@@ -624,7 +693,7 @@ def automatic_location(
             longitude=longitude
         )
 
-        if location is not None:
+        if is_routable_location(location):
             return {
                 "status": "success",
                 "location": location

@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def get_connection():
 
 
 def get_visit(user_id):
-    with get_connection() as connection:
+    with closing(get_connection()) as connection, connection:
         row = connection.execute("""
             SELECT
                 user_id, park, area, latitude, longitude,
@@ -117,7 +118,7 @@ def save_visit(
         now if latitude is not None else None
     )
 
-    with get_connection() as connection:
+    with closing(get_connection()) as connection, connection:
         connection.execute("""
             INSERT INTO visit_state (
                 user_id, park, area, latitude, longitude,
@@ -167,7 +168,7 @@ def mark_completed(user_id, attraction):
         completed.append(attraction)
 
     # Update only progress, preserving the GPS timestamp.
-    with get_connection() as connection:
+    with closing(get_connection()) as connection, connection:
         connection.execute("""
             UPDATE visit_state
             SET completed = ?, updated_at = ?
@@ -177,6 +178,68 @@ def mark_completed(user_id, attraction):
             utc_now(),
             user_id
         ))
+        connection.commit()
+
+    return get_visit(user_id)
+
+
+def save_visit_location(
+    user_id,
+    park,
+    area,
+    latitude=None,
+    longitude=None
+):
+    from area_registry import normalize_area, get_routable_areas
+    from gps_service import validate_coordinates
+
+    park = park.strip().upper()
+
+    if park not in PARKS:
+        raise ValueError("Unsupported park")
+
+    area_id = normalize_area(park, area)
+
+    if area_id not in get_routable_areas(park):
+        raise ValueError("Unknown or non-routable park area")
+
+    if (latitude is None) != (longitude is None):
+        raise ValueError("Both GPS coordinates are required")
+
+    if latitude is not None:
+        validate_coordinates(latitude, longitude)
+
+    now = utc_now()
+    location_updated_at = (
+        now if latitude is not None else None
+    )
+
+    with closing(get_connection()) as connection, connection:
+        cursor = connection.execute(
+            '''
+            UPDATE visit_state
+            SET park = ?,
+                area = ?,
+                latitude = ?,
+                longitude = ?,
+                location_updated_at = ?,
+                updated_at = ?
+            WHERE user_id = ?
+            ''',
+            (
+                park,
+                area_id,
+                latitude,
+                longitude,
+                location_updated_at,
+                now,
+                user_id
+            )
+        )
+
+        if cursor.rowcount == 0:
+            raise ValueError("Visit not found")
+
         connection.commit()
 
     return get_visit(user_id)
