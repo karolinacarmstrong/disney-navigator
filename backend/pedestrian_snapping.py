@@ -50,11 +50,13 @@ def snap(graph, point, max_distance_m=25):
     return best if best is not None and best[0] <= max_distance_m else None
 
 
-def route_coordinates(graph, origin, destination, max_distance_m=25, speed_m_s=1.2):
+def route_coordinates(graph, origin, destination, max_distance_m=None, speed_m_s=1.2):
     if not math.isfinite(speed_m_s) or speed_m_s <= 0:
         raise ValueError('Invalid walking speed')
-    start = snap(graph, origin, max_distance_m)
-    end = snap(graph, destination, max_distance_m)
+    # Default origin tolerance accommodates gaps in mapped pedestrian paths.
+    # Explicit limits retain their original meaning; destination remains strict.
+    start = snap(graph, origin, 50 if max_distance_m is None else max_distance_m)
+    end = snap(graph, destination, 25 if max_distance_m is None else max_distance_m)
     if start is None or end is None:
         return None
     edges = {n: dict(v) for n, v in graph['edges'].items()}

@@ -1,3 +1,6 @@
+import 'navigation_gps.dart';
+import 'recommendation_refresh.dart';
+
 import 'dart:async';
 
 import 'location_write_queue.dart';
@@ -5,6 +8,10 @@ import 'location_write_queue.dart';
 import 'dart:convert';
 
 import 'gps_quality.dart';
+import 'navigation_map.dart';
+import 'navigation_service.dart';
+
+import 'package:latlong2/latlong.dart';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -20,7 +27,7 @@ class DisneyNavigatorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Disney Navigator',
+      title: 'Park Navigator',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF246B8F)),
@@ -197,7 +204,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
   }
 
   Timer? _locationTimer;
-  Timer? _recommendationTimer;
+  final _refreshPolicy = RecommendationRefreshPolicy();
 
   int _requestVersion = 0;
   int _locationVersion = 0;
@@ -252,17 +259,15 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
   void startAutomaticUpdates() {
     _locationTimer?.cancel();
-    _recommendationTimer?.cancel();
 
     _locationTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (_appActive && automaticLocation && !locationLoading) {
+      if (_appActive &&
+          automaticLocation &&
+          !locationLoading &&
+          !loading &&
+          !_directionsLoading &&
+          !savingActivity) {
         updateAutomaticLocation();
-      }
-    });
-
-    _recommendationTimer = Timer.periodic(const Duration(minutes: 2), (_) {
-      if (_appActive && visitReady && !loading && !locationLoading) {
-        loadRecommendations();
       }
     });
   }
@@ -270,7 +275,6 @@ class _NavigatorHomeState extends State<NavigatorHome>
   @override
   void dispose() {
     _locationTimer?.cancel();
-    _recommendationTimer?.cancel();
 
     WidgetsBinding.instance.removeObserver(this);
 
@@ -401,7 +405,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
   // GPS
   // ==========================================
 
-  Future<void> updateAutomaticLocation() async {
+  Future<void> updateAutomaticLocation({bool forceRefresh = false}) async {
     if (!automaticLocation || locationLoading || !_appActive) {
       return;
     }
@@ -410,12 +414,10 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
     setState(() {
       locationLoading = true;
-      locationMessage = null;
 
       if (currentPosition != null &&
           evaluatePosition(currentPosition!) == GpsQuality.unusable) {
         currentPosition = null;
-        recommendations = [];
         loading = false;
         ++_requestVersion;
       }
@@ -592,14 +594,25 @@ class _NavigatorHomeState extends State<NavigatorHome>
         return;
       }
 
-      ++_requestVersion;
+      final parkChanged = selectedPark != park;
+      final shouldRefresh =
+          forceRefresh ||
+          recommendations.isEmpty ||
+          _refreshPolicy.shouldRefresh(
+            park: park,
+            point: LatLng(position.latitude, position.longitude),
+            now: DateTime.now(),
+          );
+      if (parkChanged) ++_requestVersion;
 
       setState(() {
         currentPosition = position;
         selectedPark = park;
         selectedArea = area;
-        recommendations = [];
-        loading = false;
+        if (parkChanged) {
+          recommendations = [];
+          loading = false;
+        }
 
         final mode = quality == GpsQuality.precise
             ? 'GPS routing'
@@ -610,7 +623,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
             '(${position.accuracy.round()} m accuracy)';
       });
 
-      if (visitReady) {
+      if (visitReady && shouldRefresh) {
         await loadRecommendations();
       }
     } catch (error) {
@@ -673,7 +686,6 @@ class _NavigatorHomeState extends State<NavigatorHome>
     final version = ++_requestVersion;
     final park = selectedPark;
     final area = selectedArea;
-    final nearby = nearbyOnly;
 
     setState(() {
       loading = true;
@@ -684,7 +696,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
       final endpoint = useGps ? 'recommendations/gps' : 'recommendations';
 
       final uri = Uri.parse('$apiUrl/$endpoint')
-          .replace(queryParameters: nearby ? {'max_walking': '10'} : null);
+          .replace(queryParameters: {'ranked': 'true'});
 
       final response = await http
           .post(
@@ -743,12 +755,18 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
       setState(() {
         recommendations = items;
+        if (automaticLocation && position != null) {
+          _refreshPolicy.record(
+            park: park,
+            point: LatLng(position.latitude, position.longitude),
+            now: DateTime.now(),
+          );
+        }
       });
     } catch (error) {
       if (!mounted || version != _requestVersion) return;
 
       setState(() {
-        recommendations = [];
         errorMessage =
             'Could not load updated recommendations. '
             'Check your internet connection and try again.';
@@ -968,146 +986,337 @@ class _NavigatorHomeState extends State<NavigatorHome>
   // RECOMMENDATION CARD
   // ==========================================
 
+  bool _directionsLoading = false;
+
+  Future<void> openDirections(String attraction) async {
+    if (_directionsLoading || !_appActive || !mounted) return;
+    final position = currentPosition;
+    if (!automaticLocation ||
+        locationLoading ||
+        position == null ||
+        evaluatePosition(position) != GpsQuality.precise) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Directions require a recent, precise GPS location.'),
+        ),
+      );
+      return;
+    }
+    final park = selectedPark;
+    final version = _locationVersion;
+    final client = http.Client();
+    setState(() => _directionsLoading = true);
+    try {
+      final route =
+          await NavigationService(
+            baseUrl: Uri.parse(apiUrl),
+            client: client,
+          ).route(
+            park: park,
+            origin: LatLng(position.latitude, position.longitude),
+            attraction: attraction,
+          );
+      if (!mounted ||
+          !_appActive ||
+          !automaticLocation ||
+          selectedPark != park ||
+          version != _locationVersion ||
+          currentPosition != position ||
+          evaluatePosition(position) != GpsQuality.precise) {
+        return;
+      }
+      if (!route.available) {
+        final message = switch (route.reason) {
+          'entrance_unavailable' => 'No mapped entrance for this attraction.',
+          'origin_outside_routable_area' =>
+            'Your location is outside the mapped walking area.',
+          'network_route_unavailable' =>
+            'No connected walking route is available.',
+          _ => 'Directions unavailable.',
+        };
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => NavigationMapPage(
+            park: park,
+            origin: route.origin,
+            destination: route.destination,
+            path: route.path,
+            route: route,
+            positionSource: NavigationGps.positions,
+            requestRoute: (origin) => NavigationService(
+              baseUrl: Uri.parse(apiUrl),
+              client: client,
+            ).route(park: park, origin: origin, attraction: attraction),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted &&
+          _appActive &&
+          version == _locationVersion &&
+          selectedPark == park) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not load directions. Please try again.'),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+      if (mounted) setState(() => _directionsLoading = false);
+    }
+  }
+
+  Future<void> browseDestinations() async {
+    final park = selectedPark;
+    final area = selectedArea;
+    final position = currentPosition;
+    final useGps =
+        automaticLocation &&
+        position != null &&
+        evaluatePosition(position) == GpsQuality.precise;
+    final version = _locationVersion;
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$apiUrl/attractions/${useGps ? "gps" : "browse"}'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'park': park,
+              if (useGps) ...{
+                'latitude': position.latitude,
+                'longitude': position.longitude,
+              } else
+                'area': area,
+              'completed': <String>[],
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (!mounted ||
+          !_appActive ||
+          park != selectedPark ||
+          version != _locationVersion)
+        return;
+      if (response.statusCode != 200) throw Exception('Catalog unavailable');
+      final data = jsonDecode(response.body) as Map;
+      final items = (data['attractions'] as List).cast<Map>();
+      final name = await showDialog<String>(
+        context: context,
+        builder: (context) {
+          String query = '';
+          bool nearby = false;
+          return StatefulBuilder(
+            builder: (context, update) {
+              final visible = items.where((item) {
+                final minutes = item['walking_minutes'];
+                return item['name'].toString().toLowerCase().contains(query) &&
+                    (!nearby || (minutes is num && minutes <= 10));
+              }).toList();
+              return AlertDialog(
+                title: const Text('Browse attractions'),
+                content: SizedBox(
+                  width: double.maxFinite,
+                  height: 420,
+                  child: Column(
+                    children: [
+                      TextField(
+                        decoration: const InputDecoration(
+                          labelText: 'Search attractions',
+                        ),
+                        onChanged: (value) =>
+                            update(() => query = value.toLowerCase()),
+                      ),
+                      SwitchListTile(
+                        title: const Text('Within 10 minutes'),
+                        value: nearby,
+                        onChanged: (value) => update(() => nearby = value),
+                      ),
+                      const Text(
+                        'Listed independently of opening status and recommendations.',
+                      ),
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: visible.length,
+                          itemBuilder: (context, index) {
+                            final item = visible[index];
+                            final minutes = item['walking_minutes'];
+                            return ListTile(
+                              title: Text(item['name'].toString()),
+                              subtitle: Text(
+                                '${item["area"]} · ${minutes == null ? "Walk unknown" : "$minutes min estimated"} · Score: ${item["score"]} · Wait: ${item["wait_time"] ?? "unknown"} · ${item["availability"]}',
+                              ),
+                              trailing: item['mapped_destination'] == true
+                                  ? TextButton(
+                                      onPressed: () => Navigator.pop(
+                                        context,
+                                        item['name'].toString(),
+                                      ),
+                                      child: const Text('Directions'),
+                                    )
+                                  : const Text('Not mapped'),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+      if (name != null && mounted && _appActive && selectedPark == park) {
+        await openDirections(name);
+      }
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not load attractions. Please try again.'),
+          ),
+        );
+    }
+  }
+
   Widget buildRecommendationCard(Map<String, dynamic> item, int index) {
     final name = item['name']?.toString() ?? 'Unknown';
-    final category = item['category']?.toString() ?? '';
-    final destinationArea = item['area']?.toString() ?? 'Unknown area';
-
-    final score = item['score'];
+    final priority = int.tryParse('${item['priority']}');
+    final closed = item['availability'] == 'closed';
+    final accent = closed
+        ? Colors.grey
+        : switch (priority) {
+            1 => const Color(0xFFDC2626),
+            2 => const Color(0xFFCA8A04),
+            3 => const Color(0xFF16A34A),
+            _ => Colors.grey,
+          };
     final walking = item['walking_minutes'];
     final wait = item['wait_time'];
-    final availability = item['availability']?.toString() ?? 'unknown';
-
-    final dataQuality = item['data_quality'];
-
-    bool availabilityVerified = false;
-
-    if (category == 'character' && dataQuality is Map) {
-      availabilityVerified = dataQuality['availability_verified'] == true;
-    } else {
-      availabilityVerified = availability == 'open';
-    }
-
-    final reasons = item['reasons'] is List
-        ? (item['reasons'] as List)
-              .where(
-                (reason) =>
-                    reason.toString().toLowerCase() !=
-                    'availability not verified',
-              )
-              .toList()
-        : [];
-
+    final estimated =
+        item['walking_quality'] == 'area_estimate' ||
+        item['walking_quality'] == 'intra_area_estimate';
+    Widget metric(IconData icon, String value, String label) => Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 18),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(label),
+        ],
+      ),
+    );
     return Card(
-      margin: const EdgeInsets.only(bottom: 14),
-      elevation: 1,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
+      color: Color.alphaBlend(accent.withAlpha(18), Colors.white),
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: accent, width: 5)),
+        ),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '#${index + 1} $name',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-
-            const SizedBox(height: 8),
-
-            Text(
-              category.toUpperCase(),
-              style: const TextStyle(
-                color: Color(0xFF246B8F),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-
-            if (category == 'ride' ||
-                category == 'special' ||
-                category == 'character') ...[
-              const SizedBox(height: 8),
-
-              Row(
-                children: [
-                  Icon(
-                    availabilityVerified
-                        ? Icons.check_circle_outline
-                        : Icons.help_outline,
-                    size: 18,
-                    color: availabilityVerified ? Colors.green : Colors.orange,
-                  ),
-
-                  const SizedBox(width: 6),
-
-                  Expanded(
-                    child: Text(
-                      availabilityVerified
-                          ? 'Available according to data'
-                          : 'Availability not verified',
-                    ),
-                  ),
-                ],
-              ),
-            ],
-
-            const SizedBox(height: 10),
-
             Row(
               children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  size: 18,
-                  color: Color(0xFF246B8F),
+                Semantics(
+                  label: 'Priority ${priority ?? "unknown"}',
+                  child: Text(
+                    '#${index + 1}',
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
-
-                const SizedBox(width: 6),
-
-                Expanded(child: Text('Location: $destinationArea')),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  children: [
+                    Text(
+                      '${item['score'] ?? "—"}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Text('Score'),
+                  ],
+                ),
               ],
             ),
-
-            const SizedBox(height: 12),
-
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
+            if (closed) const Text('Closed'),
+            if (!closed && item['availability'] != 'open')
+              const Text('Availability not verified'),
+            const SizedBox(height: 8),
+            Row(
               children: [
-                Chip(
-                  avatar: const Icon(Icons.directions_walk, size: 18),
-                  label: Text(
-                    walking == null ? 'Walk unknown' : '$walking min walk',
+                Expanded(
+                  child: metric(
+                    Icons.directions_walk,
+                    walking == null
+                        ? 'Unknown'
+                        : '${estimated ? "~" : ""}$walking min',
+                    'Walk',
                   ),
                 ),
-
-                Chip(
-                  avatar: const Icon(Icons.schedule, size: 18),
-                  label: Text(
-                    wait == null ? 'Wait unavailable' : '$wait min wait',
+                const SizedBox(width: 8),
+                Expanded(
+                  child: metric(
+                    Icons.schedule,
+                    wait == null ? 'Unknown' : '$wait min',
+                    'Wait',
                   ),
                 ),
-
-                Chip(label: Text('Score: $score')),
               ],
             ),
-
-            const SizedBox(height: 10),
-
-            for (final reason in reasons)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text('• $reason'),
-              ),
-
-            const SizedBox(height: 12),
-
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.icon(
-                onPressed: savingActivity || !visitReady || locationLoading
-                    ? null
-                    : () => completeActivity(name),
-                icon: const Icon(Icons.check),
-                label: const Text('Mark completed'),
-              ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed:
+                        _directionsLoading || !visitReady || locationLoading
+                        ? null
+                        : () => openDirections(name),
+                    child: const Text('Directions'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: savingActivity || !visitReady || locationLoading
+                        ? null
+                        : () => completeActivity(name),
+                    child: const Text('Completed'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1124,11 +1333,21 @@ class _NavigatorHomeState extends State<NavigatorHome>
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Disney Navigator',
+          'Park Navigator',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor: const Color(0xFFDCEEF7),
+        backgroundColor: const Color(0xFF17304E),
+        foregroundColor: Colors.white,
         actions: [
+          IconButton(
+            tooltip: 'Open park map',
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => NavigationMapPage(park: selectedPark),
+              ),
+            ),
+            icon: const Icon(Icons.map_outlined),
+          ),
           IconButton(
             tooltip: 'Refresh recommendations',
             onPressed: loading || !visitReady ? null : loadRecommendations,
@@ -1141,6 +1360,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 850),
           child: ListView(
+            key: const PageStorageKey('park_recommendations'),
             padding: const EdgeInsets.all(20),
             children: [
               const Text(
@@ -1184,7 +1404,10 @@ class _NavigatorHomeState extends State<NavigatorHome>
                 },
               ),
 
-              if (locationLoading) const LinearProgressIndicator(),
+              SizedBox(
+                height: 4,
+                child: locationLoading ? const LinearProgressIndicator() : null,
+              ),
 
               if (locationMessage != null)
                 Padding(
@@ -1198,7 +1421,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
                 onPressed: locationLoading || !visitReady
                     ? null
                     : automaticLocation
-                    ? updateAutomaticLocation
+                    ? () => updateAutomaticLocation(forceRefresh: true)
                     : saveManualLocation,
                 icon: const Icon(Icons.my_location),
                 label: Text(
@@ -1211,6 +1434,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
               const SizedBox(height: 16),
 
               ExpansionTile(
+                key: const PageStorageKey<String>('manual_location_expansion'),
                 title: const Text('Set location manually'),
                 leading: const Icon(Icons.edit_location_alt_outlined),
                 initiallyExpanded: false,
@@ -1277,10 +1501,18 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
               const SizedBox(height: 16),
 
+              OutlinedButton.icon(
+                onPressed: visitReady && !locationLoading && !_directionsLoading
+                    ? browseDestinations
+                    : null,
+                icon: const Icon(Icons.search),
+                label: const Text('Browse all attractions / Nearby'),
+              ),
+
               SwitchListTile(
                 title: const Text('Nearby only'),
                 subtitle: const Text(
-                  'Show activities within 10 minutes walking',
+                  'Restrict main list to 10 minutes; others remain below',
                 ),
                 value: nearbyOnly,
                 onChanged: (value) {
@@ -1318,7 +1550,10 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
               const SizedBox(height: 24),
 
-              if (loading) const Center(child: CircularProgressIndicator()),
+              SizedBox(
+                height: 4,
+                child: loading ? const LinearProgressIndicator() : null,
+              ),
 
               if (errorMessage != null)
                 Card(
@@ -1329,9 +1564,11 @@ class _NavigatorHomeState extends State<NavigatorHome>
                   ),
                 ),
 
-              if (!loading && errorMessage == null && visitReady) ...[
+              if (visitReady &&
+                  (recommendations.isNotEmpty ||
+                      (!loading && errorMessage == null))) ...[
                 const Text(
-                  'Top recommendations',
+                  'Nearby recommendations',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
 
@@ -1341,16 +1578,57 @@ class _NavigatorHomeState extends State<NavigatorHome>
                   const Text('No recommendations available right now.'),
 
                 for (int i = 0; i < recommendations.length; i++)
-                  buildRecommendationCard(
-                    Map<String, dynamic>.from(recommendations[i]),
-                    i,
-                  ),
+                  if (recommendations[i]['primary'] == true &&
+                      (!nearbyOnly ||
+                          (recommendations[i]['walking_minutes'] is num &&
+                              recommendations[i]['walking_minutes'] <= 10)))
+                    buildRecommendationCard(
+                      Map<String, dynamic>.from(recommendations[i]),
+                      i,
+                    ),
+                ExpansionTile(
+                  key: PageStorageKey<String>('other_$selectedPark'),
+                  title: const Text('Other activities in this area'),
+                  initiallyExpanded: true,
+                  children: [
+                    for (int i = 0; i < recommendations.length; i++)
+                      if (recommendations[i]['current_area'] == true &&
+                          (recommendations[i]['primary'] != true ||
+                              (nearbyOnly &&
+                                  !(recommendations[i]['walking_minutes']
+                                          is num &&
+                                      recommendations[i]['walking_minutes'] <=
+                                          10))))
+                        buildRecommendationCard(
+                          Map<String, dynamic>.from(recommendations[i]),
+                          i,
+                        ),
+                  ],
+                ),
+                ExpansionTile(
+                  key: PageStorageKey<String>('other_regions_$selectedPark'),
+                  title: const Text('Other regions — scores and queues'),
+                  children: [
+                    for (int i = 0; i < recommendations.length; i++)
+                      if (recommendations[i]['current_area'] != true &&
+                          (recommendations[i]['primary'] != true ||
+                              (nearbyOnly &&
+                                  !(recommendations[i]['walking_minutes']
+                                          is num &&
+                                      recommendations[i]['walking_minutes'] <=
+                                          10))))
+                        buildRecommendationCard(
+                          Map<String, dynamic>.from(recommendations[i]),
+                          i,
+                        ),
+                  ],
+                ),
               ],
 
               const SizedBox(height: 24),
 
               ExpansionTile(
-                key: ValueKey('completed_$selectedPark'),
+                key: PageStorageKey<String>('completed_$selectedPark'),
                 title: Text(
                   'Completed activities: ${completedForPark(selectedPark).length}',
                 ),

@@ -46,3 +46,32 @@ def test_data_failure(monkeypatch):
         raise OSError('missing graph')
     monkeypatch.setattr(nav, 'load_v3_graph', fail)
     assert client.post('/navigation/route', json=BODY).status_code == 503
+
+
+def test_approximate_destinations():
+    from walking_service import load_v3_graph
+    from pedestrian_snapping import snap
+    from area_registry import normalize_area
+    from location_service import identify_area
+    candidates = nav.load_approximate_access()
+    assert len(candidates) == 37
+    for (park, name), row in candidates.items():
+        point = (float(row['latitude']), float(row['longitude']))
+        assert identify_area(park, *point)['area_id'] == normalize_area(park, row['area'])
+        assert snap(load_v3_graph(park), point, 1) is not None
+        result = nav.navigate(park, point, name)
+        assert result['status'] == 'available', (name, result)
+        assert result['quality'] == 'approximate_access'
+        assert result['access_verified'] is False
+
+
+def test_haunted_mansion_queue_approach_from_both_regions():
+    # OSM way 401515931 starts on the public candidate graph.
+    for origin in [(28.42043413645129, -81.58056769520044),
+                   (28.420004512502192, -81.5775753557682)]:
+        result = nav.navigate('MK', origin, 'Haunted Mansion')
+        assert result['status'] == 'available'
+        assert result['destination'] == [28.4201572, -81.5828859]
+        assert result['quality'] == 'approximate_access'
+        assert result['access_verified'] is False
+        assert result['network_distance_m'] > 0

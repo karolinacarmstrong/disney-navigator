@@ -8,6 +8,7 @@ from pathlib import Path
 from area_graph import get_walking_time
 from area_registry import normalize_area, get_routable_areas
 from pedestrian_graph import coordinate
+from location_service import identify_area
 from pedestrian_snapping import route_coordinates
 
 DATA = Path(__file__).resolve().parents[1] / 'data'
@@ -29,6 +30,31 @@ def load_entrances():
     with (DATA / 'preferred_entrances.csv').open(encoding='utf-8-sig', newline='') as f:
         return {(r['park'], r['name']): r for r in csv.DictReader(f)}
 
+
+
+@lru_cache(maxsize=1)
+def load_approximate_access():
+    with (DATA / 'approximate_access.csv').open(encoding='utf-8-sig', newline='') as f:
+        return {(r['park'], r['name']): r for r in csv.DictReader(f)}
+
+
+def resolve_destination(park, name, target_area=None):
+    routable = get_routable_areas(park)
+    candidate = load_entrances().get((park, name))
+    if (candidate and candidate['area_check'] == 'inside'
+            and candidate['routing_status'] == 'candidate'):
+        area = normalize_area(park, candidate['area'])
+        if area in routable and (target_area is None or area == target_area):
+            return coordinate(float(candidate['latitude']), float(candidate['longitude'])), 'osm_candidate'
+    candidate = load_approximate_access().get((park, name))
+    if candidate:
+        area = normalize_area(park, candidate['area'])
+        point = coordinate(float(candidate['latitude']), float(candidate['longitude']))
+        location = identify_area(park, *point)
+        if (area in routable and (target_area is None or area == target_area)
+                and location and location['area_id'] == area):
+            return point, 'approximate_access'
+    return None
 
 
 @lru_cache(maxsize=1)
@@ -73,17 +99,15 @@ def estimate_walk(park, current_area, target_area, target_name, origin=None):
     route_unavailable = False
     if start in routable and end in routable and origin is not None:
         try:
-            candidate = load_entrances().get((park, target_name))
-            if (candidate and candidate['area_check'] == 'inside'
-                    and candidate['routing_status'] == 'candidate'
-                    and normalize_area(park, candidate['area']) == end):
+            resolved = resolve_destination(park, target_name, end)
+            if resolved:
+                destination, quality = resolved
                 point = coordinate(*origin)
-                destination = coordinate(float(candidate['latitude']), float(candidate['longitude']))
                 result = route_coordinates(load_v3_graph(park), point, destination)
                 route_unavailable = result is None
                 if result is not None and math.isfinite(result['estimated_minutes']) and result['estimated_minutes'] >= 0:
                     return {'walking_minutes': max(1, math.ceil(result['estimated_minutes'])),
-                            'distance_m': result['estimated_distance_m'], 'quality': 'osm_candidate', 'access_verified': False}
+                            'distance_m': result['estimated_distance_m'], 'quality': quality, 'access_verified': False}
         except (OSError, ValueError, KeyError, TypeError):
             pass
     if start == end and start in routable and not route_unavailable:

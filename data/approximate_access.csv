@@ -1,0 +1,38 @@
+park,name,area,latitude,longitude,source_osm_id,destination_kind
+AK,Wilderness Explorers,Discovery Island,28.356694660,-81.590327996,6426930672,approximate_access
+AK,Zootopia: Better Zoogether!,Discovery Island,28.357749895,-81.590486390,2996391880,approximate_access
+AK,Discovery Island Trails,Discovery Island,28.357999117,-81.591279019,2996393908,approximate_access
+AK,Adventurers Outpost,Discovery Island,28.357881180,-81.589740808,4011508691,approximate_access
+AK,Gorilla Falls Exploration Trail,Africa,28.359884755,-81.592046134,6351547864,approximate_access
+AK,Maharajah Jungle Trek,Asia,28.359626000,-81.589234900,584568741,approximate_access
+AK,Rafiki's Planet Watch,Africa,28.359080800,-81.591146900,1233295042,approximate_access
+AK,Kali River Rapids,Asia,28.359190700,-81.588167200,296032245,approximate_access
+EPCOT,Meet Mickey & Friends,World Celebration,28.373842626,-81.549877923,11998956198,approximate_access
+EPCOT,Reflections of China,China,28.370157669,-81.545964868,595705468,approximate_access
+EPCOT,Spaceship Earth,World Celebration,28.375153500,-81.549189400,146221550,approximate_access
+EPCOT,The Seas with Nemo & Friends,World Nature,28.375132490,-81.551392231,307684414,approximate_access
+HS,Indiana Jones Epic Stunt Spectacular,Echo Lake,28.356872233,-81.558848745,42910942,approximate_access
+HS,Alien Swirling Saucers,Toy Story Land,28.355380300,-81.562734400,685092734,approximate_access
+HS,Toy Story Mania!,Toy Story Land,28.356490400,-81.561107700,294905178,approximate_access
+MK,Meet Ariel at Her Grotto,Fantasyland,28.420954986,-81.579554077,2724827340,approximate_access
+MK,Meet Mirabel at Fairytale Garden,Fantasyland,28.419609900,-81.580277400,3001572051,approximate_access
+MK,Tomorrowland Speedway,Tomorrowland,28.419366700,-81.579211800,4003537873,approximate_access
+MK,Swiss Family Treehouse,Adventureland,28.418273700,-81.583117700,43169685,approximate_access
+MK,The Magic Carpets of Aladdin,Adventureland,28.418456969,-81.583648256,699096734,approximate_access
+MK,Walt Disney's Enchanted Tiki Room,Adventureland,28.418529600,-81.583753700,266522864,approximate_access
+MK,Tiana's Bayou Adventure,Frontierland,28.419445100,-81.585309900,297695136,approximate_access
+MK,The Hall of Presidents,Liberty Square,28.419537350,-81.582450816,296781801,approximate_access
+MK,Prince Charming Regal Carrousel,Fantasyland,28.420059319,-81.581054177,296376958,approximate_access
+MK,Mickey's PhilharMagic,Fantasyland,28.420026900,-81.581378700,296376960,approximate_access
+MK,Princess Fairytale Hall,Fantasyland,28.420023420,-81.581076718,699183486,approximate_access
+MK,The Many Adventures of Winnie the Pooh,Fantasyland,28.420177200,-81.580464600,296376464,approximate_access
+MK,Seven Dwarfs Mine Train,Fantasyland,28.420367100,-81.580514800,1313242613,approximate_access
+MK,Enchanted Tales with Belle,Fantasyland,28.420998300,-81.581123600,296374538,approximate_access
+MK,Under the Sea - Journey of the Little Mermaid,Fantasyland,28.421432300,-81.580183600,296373910,approximate_access
+MK,Mad Tea Party,Fantasyland,28.420042200,-81.579656000,296367720,approximate_access
+MK,TRON Lightcycle / Run,Tomorrowland,28.420041721,-81.576901364,804994339,approximate_access
+MK,Walt Disney's Carousel of Progress,Tomorrowland,28.418099300,-81.578730800,296311178,approximate_access
+MK,Buzz Lightyear's Space Ranger Spin,Tomorrowland,28.417903200,-81.579547900,779986016,approximate_access
+MK,Monsters Inc. Laugh Floor,Tomorrowland,28.418453865,-81.580038932,297689299,approximate_access
+MK,Haunted Mansion,Liberty Square,28.420157200,-81.582885900,401515931,approximate_access
+AK,Oasis Exhibits,Oasis,28.3558037,-81.5904522,295764093,approximate_access

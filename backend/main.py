@@ -9,11 +9,12 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from data_loader import attractions
 from models import RecommendationRequest
-from recommendation import recommend
+from recommendation import recommend, build_recommendations
 from recommendations import recommend_top
 from queue_service import get_wait_times
 from location_service import identify_area
 from navigation_service import navigate
+from destination_catalog import browse_attractions
 from typing import Literal
 from area_registry import get_routable_areas
 from opportunity_service import find_opportunities
@@ -118,6 +119,18 @@ def navigation_route(request: NavigationRequest):
         raise HTTPException(status_code=503, detail="Navigation data unavailable")
 
 
+@app.post('/attractions/gps')
+def gps_attractions(request: GPSRecommendationRequest):
+    location = get_gps_location(request)
+    return {'location': location, 'attractions': browse_attractions(
+        request.park, location['area'], (request.latitude, request.longitude))}
+
+
+@app.post('/attractions/browse')
+def manual_attractions(request: RecommendationRequest):
+    return {'attractions': browse_attractions(request.park, request.area)}
+
+
 class OpportunityRequest(BaseModel):
     park: str
     area: str
@@ -207,11 +220,49 @@ def next_activity(request: RecommendationRequest):
     )
 
 
+def ranked_activities(park, area, completed, current_time, origin=None):
+    items = build_recommendations(park, area, completed, current_time,
+                                  origin=origin, include_closed=True)
+    from area_registry import normalize_area
+    current = normalize_area(park, area)
+
+    def local(item):
+        return current is not None and normalize_area(park, item.get('area')) == current
+
+    def available(item):
+        return item.get('availability') not in ('closed', 'unavailable')
+
+    def band(item):
+        minutes = item.get('walking_minutes')
+        if minutes is None:
+            return 5
+        return 0 if minutes <= 2 else 1 if minutes <= 5 else 2 if minutes <= 10 else 3 if minutes <= 15 else 4
+
+    def order(item):
+        return (band(item), origin is not None and item.get('walking_distance_m') is None,
+                -item['score'], item.get('walking_minutes') or 0,
+                item.get('name', ''))
+
+    eligible = sorted((i for i in items if available(i) and band(i) <= 3), key=order)
+    # Never expand beyond fifteen minutes merely to fill ten slots.
+    top = eligible[:10]
+    selected = {id(i) for i in top}
+    remaining = sorted((i for i in items if id(i) not in selected),
+                       key=lambda i: (not available(i), not local(i), *order(i)))
+    return [{**i, 'rank': n, 'primary': id(i) in selected,
+             'current_area': local(i), 'walking_band': band(i)}
+            for n, i in enumerate(top + remaining, 1)]
+
+
 @app.post("/recommendations")
 def top_recommendations(
     request: RecommendationRequest,
-    max_walking: int | None = None
+    max_walking: int | None = None,
+    ranked: bool = False
 ):
+
+    if ranked:
+        return ranked_activities(request.park, request.area, request.completed, get_request_time(request))
 
     if max_walking is not None:
 
@@ -302,7 +353,8 @@ def gps_recommendation(
 @app.post("/recommendations/gps")
 def gps_recommendations(
     request: GPSRecommendationRequest,
-    max_walking: int | None = None
+    max_walking: int | None = None,
+    ranked: bool = False
 ):
     if max_walking is not None and not 0 <= max_walking <= 120:
         raise HTTPException(
@@ -311,6 +363,11 @@ def gps_recommendations(
         )
 
     location = get_gps_location(request)
+
+    if ranked:
+        return {"location": location, "recommendations": ranked_activities(
+            request.park, location["area"], request.completed, get_request_time(request),
+            origin=(request.latitude, request.longitude))}
 
     results = recommend_top(
         request.park,

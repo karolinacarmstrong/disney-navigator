@@ -24,10 +24,9 @@ from scoring import wait_time_score
 # ==========================================
 
 WEIGHTS = {
-    "priority": 0.40,
-    "wait": 0.30,
-    "walking": 0.20,
-    "type": 0.10
+    "priority": 0.35,
+    "wait": 0.25,
+    "walking": 0.40
 }
 
 
@@ -171,8 +170,7 @@ def calculate_score(
     components = {
         "priority": priority_score(priority),
         "wait": wait,
-        "walking": walking_score(walking),
-        "type": type_score(item_type)
+        "walking": walking_score(walking)
     }
 
     # Missing expected data earns no points; non-applicable data
@@ -360,7 +358,8 @@ def build_recommendations(
     area,
     completed,
     current_time,
-    origin=None
+    origin=None,
+    include_closed=False
 ):
 
     now = get_current_time(current_time)
@@ -404,6 +403,7 @@ def build_recommendations(
             if (
                 wait_data is not None
                 and wait_data.get("open") is False
+                and not include_closed
             ):
                 continue
 
@@ -449,6 +449,7 @@ def build_recommendations(
             "category": category,
             "park": park,
             "area": item["area"],
+            "priority": int(item["priority"]),
             "walking_minutes": walking,
             "walking_distance_m": walk["distance_m"],
             "walking_quality": walk["quality"],
@@ -469,9 +470,11 @@ def build_recommendations(
                 if wait_data is None
                 else "open"
                 if wait_data.get("open") is True
+                else "closed"
+                if wait_data.get("open") is False
                 else "unknown"
             ),
-            
+
             "reasons": reasons
         })
 
@@ -552,6 +555,7 @@ def build_recommendations(
             },
             "park": park,
             "area": show_area,
+            "priority": int(next_session["priority"]),
             "walking_minutes": walking,
             "walking_distance_m": walk["distance_m"],
             "walking_quality": walk["quality"],
@@ -627,6 +631,7 @@ def build_recommendations(
             },
             "park": park,
             "area": character["area"],
+            "priority": int(character["priority"]),
             "walking_minutes": walking,
             "walking_distance_m": walk["distance_m"],
             "walking_quality": walk["quality"],
@@ -685,6 +690,7 @@ def build_recommendations(
             },
             "park": park,
             "area": visa["area"],
+            "priority": int(visa["priority"]),
             "walking_minutes": walking,
             "walking_distance_m": walk["distance_m"],
             "walking_quality": walk["quality"],

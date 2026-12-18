@@ -81,3 +81,18 @@ def test_path_same_point():
     result = route_coordinates(graph(), (28., -80.9995), (28., -80.9995))
     assert len(result['path_coordinates']) == 1
     assert result['network_distance_m'] == 0
+
+
+def test_liberty_square_origin_gap():
+    from walking_service import load_v3_graph
+    g = load_v3_graph('MK')
+    origin = (28.42072988891857, -81.5827265381813)
+    destination = g['coordinates'][583960491]
+    assert route_coordinates(g, origin, destination, max_distance_m=25) is None
+    result = route_coordinates(g, origin, destination)
+    assert 39 < result['origin_offset_m'] < 40
+    assert result['access_verified'] is False
+    assert result['path_coordinates']
+
+def test_destination_tolerance_remains_strict():
+    assert route_coordinates(graph(), (28., -81.), (28.00035, -80.999)) is None

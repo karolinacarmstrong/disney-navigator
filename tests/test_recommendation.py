@@ -99,7 +99,7 @@ def test_calculate_score_all_components():
         item_type="ride",
     )
 
-    assert result == 95
+    assert result == 100
 
 
 def test_calculate_score_without_wait():
@@ -110,7 +110,7 @@ def test_calculate_score_without_wait():
         item_type="ride",
     )
 
-    assert result == 65
+    assert result == 75
 
 
 def test_calculate_score_without_walking():
@@ -121,7 +121,7 @@ def test_calculate_score_without_walking():
         item_type="ride",
     )
 
-    assert result == 75
+    assert result == 60
 
 
 def test_is_completed_ignores_case_and_punctuation():
@@ -177,13 +177,13 @@ def test_find_wait_data_returns_none_when_not_found():
 
 @pytest.mark.parametrize("category", ["show", "character", "visa", "special"])
 def test_non_ride_queue_not_applicable(category):
-    assert calculate_score(1, None, 0, category) == 93
-    assert calculate_score(1, 100, 0, category) == 93
-    assert calculate_score(1, None, None, category) == 64
+    assert calculate_score(1, None, 0, category) == 100
+    assert calculate_score(1, 100, 0, category) == 100
+    assert calculate_score(1, None, None, category) == 47
 
 
 def test_ride_both_expected_components_missing():
-    assert calculate_score(1, None, None, "ride") == 45
+    assert calculate_score(1, None, None, "ride") == 35
 
 
 def test_missing_data_does_not_increase_ride_score():
