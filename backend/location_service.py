@@ -66,6 +66,15 @@ def load_park_areas(park_code):
             "geometry": geometry
         })
 
+    # Local theater footprint and 5 m access margin; do not alias all Dinoland.
+    if park_code in ("AK", "ANIMAL KINGDOM"):
+        with (DATA_FOLDER / "theater_area.geojson").open(encoding="utf-8") as f:
+            theater = shape(json.load(f)["geometry"])
+        for area in areas:
+            if area["name"] == "Dinoland U.S.A.":
+                area["geometry"] = area["geometry"].difference(theater)
+        areas.append({"name": "Theater in the Wild", "geometry": theater})
+
     return areas
 
 

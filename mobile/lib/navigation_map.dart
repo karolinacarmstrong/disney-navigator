@@ -358,6 +358,16 @@ class _NavigationMapPageState extends State<NavigationMapPage>
           ),
           if (_route case final route? when route.available) ...[
             Text(route.attraction!, textAlign: TextAlign.center),
+            if (route.attraction == 'Walt Disney World Railroad')
+              const Text(
+                'Boarding location: Frontierland Station',
+                textAlign: TextAlign.center,
+              ),
+            if (route.quality == 'nearby_access')
+              const Text(
+                'Route ends near destination — final access not mapped',
+                textAlign: TextAlign.center,
+              ),
             if (route.quality == 'approximate_access')
               const Text(
                 'Approximate destination — entrance not verified',

@@ -14,7 +14,7 @@ from shapely.geometry import Point, box
 
 PARKS = {
     "MK": 7,
-    "AK": 6,
+    "AK": 7,
     "EPCOT": 17,
     "HS": 8,
 }
@@ -38,7 +38,7 @@ def test_total_park_areas():
         for park in PARKS
     )
 
-    assert total == 38
+    assert total == 39
 
 
 def test_identify_all_park_areas():
@@ -66,7 +66,7 @@ def test_identify_all_park_areas():
 
             total_tested += 1
 
-    assert total_tested == 38
+    assert total_tested == 39
 
 
 @pytest.mark.parametrize(

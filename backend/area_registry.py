@@ -22,6 +22,9 @@ def _registry_index(path):
                 aliases.setdefault((park, str(name).strip().casefold()), area_id)
         if str(row["active"]).lower() == "true" and str(row["routable"]).lower() == "true":
             routable.setdefault(park, set()).add(area_id)
+    # Venue label used by the catalog; preserve existing activity IDs.
+    if "MK_MAIN_STREET" in routable.get("MK", ()):
+        aliases.setdefault(("MK", "town square theater"), "MK_MAIN_STREET")
     return aliases, names, routable
 
 

@@ -21,7 +21,6 @@ def test_real_candidate():
 @pytest.mark.parametrize('changes,reason', [
     ({'latitude': 0, 'longitude': 0}, 'origin_outside_routable_area'),
     ({'attraction': 'unknown'}, 'entrance_unavailable'),
-    ({'attraction': 'Finding Nemo: The Big Blue... and Beyond!'}, 'entrance_unavailable'),
 ])
 def test_unavailable(changes, reason):
     response = client.post('/navigation/route', json={**BODY, **changes})
@@ -54,7 +53,7 @@ def test_approximate_destinations():
     from area_registry import normalize_area
     from location_service import identify_area
     candidates = nav.load_approximate_access()
-    assert len(candidates) == 37
+    assert len(candidates) == 39
     for (park, name), row in candidates.items():
         point = (float(row['latitude']), float(row['longitude']))
         assert identify_area(park, *point)['area_id'] == normalize_area(park, row['area'])

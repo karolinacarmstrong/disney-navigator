@@ -33,9 +33,9 @@ def test_osm_candidate():
     assert result['access_verified'] is False
 
 
-def test_unknown_entrance_area():
+def test_theater_access():
     result = w.estimate_walk('AK', 'Africa', 'Theater in the Wild', 'Finding Nemo: The Big Blue... and Beyond!', (28.3570926, -81.587389))
-    assert result['quality'] == 'area_estimate'
+    assert result['quality'] == 'nearby_access'
 
 
 def test_graph_failure_falls_back(monkeypatch):

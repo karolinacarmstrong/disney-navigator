@@ -38,7 +38,29 @@ def load_approximate_access():
         return {(r['park'], r['name']): r for r in csv.DictReader(f)}
 
 
+# Explicit shared venues, not fuzzy matches between character names.
+SHARED_DESTINATIONS = {
+    ('EPCOT', 'Anna'): 'Meet Anna and Elsa at Royal Sommerhus',
+    ('EPCOT', 'Elsa'): 'Meet Anna and Elsa at Royal Sommerhus',
+    ('AK', 'Finding Nemo The Big Blue and Beyond'): 'Finding Nemo: The Big Blue... and Beyond!',
+    ('HS', 'The Little Mermaid A Musical Adventure'): 'The Little Mermaid - A Musical Adventure',
+    ('MK', 'Mickey Mouse'): 'Town Square Theater',
+    ('MK', 'Ariel'): 'Meet Ariel at Her Grotto',
+    ('MK', 'Mirabel'): 'Meet Mirabel at Fairytale Garden',
+    ('AK', 'Mickey Mouse'): 'Adventurers Outpost',
+    ('AK', 'Minnie Mouse'): 'Adventurers Outpost',
+    ('EPCOT', 'Mickey Mouse'): 'Meet Mickey & Friends',
+}
+
+
+@lru_cache(maxsize=1)
+def load_nearby_access():
+    with (DATA / "nearby_access.csv").open(encoding="utf-8", newline="") as f:
+        return {(r["park"], r["name"]): r for r in csv.DictReader(f)}
+
+
 def resolve_destination(park, name, target_area=None):
+    name = SHARED_DESTINATIONS.get((park, name), name)
     routable = get_routable_areas(park)
     candidate = load_entrances().get((park, name))
     if (candidate and candidate['area_check'] == 'inside'
@@ -54,6 +76,23 @@ def resolve_destination(park, name, target_area=None):
         if (area in routable and (target_area is None or area == target_area)
                 and location and location['area_id'] == area):
             return point, 'approximate_access'
+    candidate = load_nearby_access().get((park, name))
+    if candidate:
+        area = normalize_area(park, candidate['area'])
+        point = coordinate(float(candidate['latitude']), float(candidate['longitude']))
+        location = identify_area(park, *point)
+        # Explicit boundary access: the catalog area remains World Nature.
+        boundary_access = (
+            (park, name, area, target_area) ==
+            ('EPCOT', 'Journey of Water, Inspired by Moana',
+             'EPCOT_CELEBRATION', 'EPCOT_NATURE')
+            or (park, name, area, target_area) ==
+            ('HS', 'Vacation Fun', 'HS_COMMISSARY', 'HS_ANIMATION')
+            or (park, name, area, target_area) ==
+            ('MK', 'Walt Disney World Railroad', 'MK_FRONTIERLAND', 'MK_MAIN_STREET')
+        )
+        if area in routable and (target_area is None or area == target_area or boundary_access) and location and location['area_id'] == area:
+            return point, 'nearby_access'
     return None
 
 
