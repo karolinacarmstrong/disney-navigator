@@ -1,4 +1,7 @@
 import 'navigation_gps.dart';
+
+import 'package:flutter_map/flutter_map.dart';
+
 import 'recommendation_refresh.dart';
 
 import 'dart:async';
@@ -29,14 +32,33 @@ class DisneyNavigatorApp extends StatelessWidget {
     return MaterialApp(
       title: 'Park Navigator',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF246B8F)),
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF5F8FA),
-      ),
+      themeMode: ThemeMode.system,
+      theme: parkTheme(Brightness.light),
+      darkTheme: parkTheme(Brightness.dark),
       home: const NavigatorHome(),
     );
   }
+}
+
+ThemeData parkTheme(Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: const Color(0xFF246B8F),
+        brightness: brightness,
+      ).copyWith(
+        surface: dark ? const Color(0xFF1D293B) : Colors.white,
+        surfaceContainerLow: dark
+            ? const Color(0xFF263449)
+            : const Color(0xFFF4F6F8),
+      );
+  return ThemeData(
+    colorScheme: scheme,
+    useMaterial3: true,
+    scaffoldBackgroundColor: dark
+        ? const Color(0xFF101827)
+        : const Color(0xFFF1F3F6),
+  );
 }
 
 class NavigatorHome extends StatefulWidget {
@@ -187,6 +209,8 @@ class _NavigatorHomeState extends State<NavigatorHome>
     });
   }
 
+  bool _showRecommendationMap = false;
+  String? _selectedMapName;
   List<dynamic> recommendations = [];
   List<Map<String, dynamic>> completedActivities = [];
   List<String> unresolvedActivities = [];
@@ -1189,16 +1213,140 @@ class _NavigatorHomeState extends State<NavigatorHome>
     }
   }
 
+  Widget buildRecommendationMap() {
+    final markers = <Marker>[];
+    int? selected;
+    for (var i = 0; i < recommendations.length; i++) {
+      final item = recommendations[i];
+      final access = item['map_access'];
+      if (access is! Map) continue;
+      final lat = access['latitude'];
+      final lon = access['longitude'];
+      if (lat is! num ||
+          lon is! num ||
+          !lat.isFinite ||
+          !lon.isFinite ||
+          lat.abs() > 90 ||
+          lon.abs() > 180)
+        continue;
+      final name = item['name']?.toString();
+      if (name == null) continue;
+      if (name == _selectedMapName) selected = i;
+      final color =
+          item['availability'] == 'closed' ||
+              item['availability'] == 'unavailable'
+          ? Colors.grey
+          : switch (int.tryParse('${item['priority']}')) {
+              1 => const Color(0xFFDC2626),
+              2 => const Color(0xFFCA8A04),
+              3 => const Color(0xFF16A34A),
+              _ => Colors.grey,
+            };
+      markers.add(
+        Marker(
+          point: LatLng(lat.toDouble(), lon.toDouble()),
+          width: 36,
+          height: 36,
+          child: Semantics(
+            button: true,
+            label: 'Recommendation ${i + 1}: $name',
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedMapName = name),
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white,
+                    width: name == _selectedMapName ? 4 : 2,
+                  ),
+                ),
+                child: Text(
+                  '${i + 1}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final count = markers.length;
+    final position = currentPosition;
+    final gps =
+        automaticLocation &&
+            position != null &&
+            evaluatePosition(position) == GpsQuality.precise
+        ? LatLng(position.latitude, position.longitude)
+        : null;
+    if (gps != null) {
+      markers.add(
+        Marker(
+          point: gps,
+          child: const Icon(Icons.my_location, color: Colors.blue),
+        ),
+      );
+    }
+    final center = switch (selectedPark) {
+      'AK' => const LatLng(28.358, -81.590),
+      'EPCOT' => const LatLng(28.374, -81.549),
+      'HS' => const LatLng(28.357, -81.560),
+      _ => const LatLng(28.419, -81.581),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 360,
+          child: FlutterMap(
+            key: ValueKey('recommendation_map_$selectedPark'),
+            options: MapOptions(
+              initialCenter: gps ?? center,
+              initialZoom: 16,
+              minZoom: 12,
+              maxZoom: 19,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.example.disney_navigator',
+                maxNativeZoom: 19,
+              ),
+              MarkerLayer(markers: markers),
+            ],
+          ),
+        ),
+        const Text(
+          '© OpenStreetMap contributors — openstreetmap.org/copyright',
+        ),
+        Text(
+          '$count of ${recommendations.length} activities mapped. Pins indicate mapped access, not verified entrances.',
+        ),
+        if (selected != null)
+          buildRecommendationCard(
+            Map<String, dynamic>.from(recommendations[selected]),
+            selected,
+          ),
+      ],
+    );
+  }
+
   Widget buildRecommendationCard(Map<String, dynamic> item, int index) {
     final name = item['name']?.toString() ?? 'Unknown';
     final priority = int.tryParse('${item['priority']}');
     final closed = item['availability'] == 'closed';
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     final accent = closed
         ? Colors.grey
         : switch (priority) {
-            1 => const Color(0xFFDC2626),
-            2 => const Color(0xFFCA8A04),
-            3 => const Color(0xFF16A34A),
+            1 => dark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+            2 => dark ? const Color(0xFFFACC15) : const Color(0xFFCA8A04),
+            3 => dark ? const Color(0xFF4ADE80) : const Color(0xFF16834E),
             _ => Colors.grey,
           };
     final walking = item['walking_minutes'];
@@ -1209,7 +1357,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
     Widget metric(IconData icon, String value, String label) => Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -1221,7 +1369,13 @@ class _NavigatorHomeState extends State<NavigatorHome>
       ),
     );
     return Card(
-      color: Color.alphaBlend(accent.withAlpha(18), Colors.white),
+      color: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       child: Container(
@@ -1260,7 +1414,8 @@ class _NavigatorHomeState extends State<NavigatorHome>
                   children: [
                     Text(
                       '${item['score'] ?? "—"}',
-                      style: const TextStyle(
+                      style: TextStyle(
+                        color: accent,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
@@ -1533,10 +1688,17 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
               if (visitMessage != null) ...[
                 Card(
-                  color: const Color(0xFFFFF3CD),
+                  color: Theme.of(context).colorScheme.secondaryContainer,
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(visitMessage!),
+                    child: Text(
+                      visitMessage!,
+                      style: TextStyle(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSecondaryContainer,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1557,10 +1719,15 @@ class _NavigatorHomeState extends State<NavigatorHome>
 
               if (errorMessage != null)
                 Card(
-                  color: const Color(0xFFFFE8E8),
+                  color: Theme.of(context).colorScheme.errorContainer,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text(errorMessage!),
+                    child: Text(
+                      errorMessage!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      ),
+                    ),
                   ),
                 ),
 
@@ -1577,52 +1744,73 @@ class _NavigatorHomeState extends State<NavigatorHome>
                 if (recommendations.isEmpty)
                   const Text('No recommendations available right now.'),
 
-                for (int i = 0; i < recommendations.length; i++)
-                  if (recommendations[i]['primary'] == true &&
-                      (!nearbyOnly ||
-                          (recommendations[i]['walking_minutes'] is num &&
-                              recommendations[i]['walking_minutes'] <= 10)))
-                    buildRecommendationCard(
-                      Map<String, dynamic>.from(recommendations[i]),
-                      i,
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(
+                      value: false,
+                      label: Text('List'),
+                      icon: Icon(Icons.list),
                     ),
-                ExpansionTile(
-                  key: PageStorageKey<String>('other_$selectedPark'),
-                  title: const Text('Other activities in this area'),
-                  initiallyExpanded: true,
-                  children: [
-                    for (int i = 0; i < recommendations.length; i++)
-                      if (recommendations[i]['current_area'] == true &&
-                          (recommendations[i]['primary'] != true ||
-                              (nearbyOnly &&
-                                  !(recommendations[i]['walking_minutes']
-                                          is num &&
-                                      recommendations[i]['walking_minutes'] <=
-                                          10))))
-                        buildRecommendationCard(
-                          Map<String, dynamic>.from(recommendations[i]),
-                          i,
-                        ),
+                    ButtonSegment(
+                      value: true,
+                      label: Text('Map'),
+                      icon: Icon(Icons.map),
+                    ),
                   ],
+                  selected: {_showRecommendationMap},
+                  onSelectionChanged: (value) =>
+                      setState(() => _showRecommendationMap = value.first),
                 ),
-                ExpansionTile(
-                  key: PageStorageKey<String>('other_regions_$selectedPark'),
-                  title: const Text('Other regions — scores and queues'),
-                  children: [
-                    for (int i = 0; i < recommendations.length; i++)
-                      if (recommendations[i]['current_area'] != true &&
-                          (recommendations[i]['primary'] != true ||
-                              (nearbyOnly &&
-                                  !(recommendations[i]['walking_minutes']
-                                          is num &&
-                                      recommendations[i]['walking_minutes'] <=
-                                          10))))
-                        buildRecommendationCard(
-                          Map<String, dynamic>.from(recommendations[i]),
-                          i,
-                        ),
-                  ],
-                ),
+                const SizedBox(height: 12),
+                if (_showRecommendationMap) buildRecommendationMap(),
+                if (!_showRecommendationMap) ...[
+                  for (int i = 0; i < recommendations.length; i++)
+                    if (recommendations[i]['primary'] == true &&
+                        (!nearbyOnly ||
+                            (recommendations[i]['walking_minutes'] is num &&
+                                recommendations[i]['walking_minutes'] <= 10)))
+                      buildRecommendationCard(
+                        Map<String, dynamic>.from(recommendations[i]),
+                        i,
+                      ),
+                  ExpansionTile(
+                    key: PageStorageKey<String>('other_$selectedPark'),
+                    title: const Text('Other activities in this area'),
+                    initiallyExpanded: true,
+                    children: [
+                      for (int i = 0; i < recommendations.length; i++)
+                        if (recommendations[i]['current_area'] == true &&
+                            (recommendations[i]['primary'] != true ||
+                                (nearbyOnly &&
+                                    !(recommendations[i]['walking_minutes']
+                                            is num &&
+                                        recommendations[i]['walking_minutes'] <=
+                                            10))))
+                          buildRecommendationCard(
+                            Map<String, dynamic>.from(recommendations[i]),
+                            i,
+                          ),
+                    ],
+                  ),
+                  ExpansionTile(
+                    key: PageStorageKey<String>('other_regions_$selectedPark'),
+                    title: const Text('Other regions — scores and queues'),
+                    children: [
+                      for (int i = 0; i < recommendations.length; i++)
+                        if (recommendations[i]['current_area'] != true &&
+                            (recommendations[i]['primary'] != true ||
+                                (nearbyOnly &&
+                                    !(recommendations[i]['walking_minutes']
+                                            is num &&
+                                        recommendations[i]['walking_minutes'] <=
+                                            10))))
+                          buildRecommendationCard(
+                            Map<String, dynamic>.from(recommendations[i]),
+                            i,
+                          ),
+                    ],
+                  ),
+                ],
               ],
 
               const SizedBox(height: 24),

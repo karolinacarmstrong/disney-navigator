@@ -249,7 +249,16 @@ def ranked_activities(park, area, completed, current_time, origin=None):
     selected = {id(i) for i in top}
     remaining = sorted((i for i in items if id(i) not in selected),
                        key=lambda i: (not available(i), not local(i), *order(i)))
-    return [{**i, 'rank': n, 'primary': id(i) in selected,
+    from walking_service import resolve_destination
+
+    def map_access(item):
+        resolved = resolve_destination(park, item['name'], normalize_area(park, item.get('area')))
+        if resolved is None:
+            return None
+        point, quality = resolved
+        return {'latitude': point[0], 'longitude': point[1], 'quality': quality}
+
+    return [{**i, 'map_access': map_access(i), 'rank': n, 'primary': id(i) in selected,
              'current_area': local(i), 'walking_band': band(i)}
             for n, i in enumerate(top + remaining, 1)]
 
