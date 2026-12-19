@@ -220,9 +220,11 @@ def next_activity(request: RecommendationRequest):
     )
 
 
-def ranked_activities(park, area, completed, current_time, origin=None):
+def ranked_activities(park, area, completed, current_time, origin=None, user_id=None):
+    from preferences import read_preferences
+    preferences = read_preferences(user_id, park) if user_id else {}
     items = build_recommendations(park, area, completed, current_time,
-                                  origin=origin, include_closed=True)
+                                  origin=origin, include_closed=True, preferences=preferences)
     from area_registry import normalize_area
     current = normalize_area(park, area)
 
@@ -267,11 +269,12 @@ def ranked_activities(park, area, completed, current_time, origin=None):
 def top_recommendations(
     request: RecommendationRequest,
     max_walking: int | None = None,
-    ranked: bool = False
+    ranked: bool = False,
+    user_id: str | None = None
 ):
 
     if ranked:
-        return ranked_activities(request.park, request.area, request.completed, get_request_time(request))
+        return ranked_activities(request.park, request.area, request.completed, get_request_time(request), user_id=user_id)
 
     if max_walking is not None:
 
@@ -363,7 +366,8 @@ def gps_recommendation(
 def gps_recommendations(
     request: GPSRecommendationRequest,
     max_walking: int | None = None,
-    ranked: bool = False
+    ranked: bool = False,
+    user_id: str | None = None
 ):
     if max_walking is not None and not 0 <= max_walking <= 120:
         raise HTTPException(
@@ -376,7 +380,7 @@ def gps_recommendations(
     if ranked:
         return {"location": location, "recommendations": ranked_activities(
             request.park, location["area"], request.completed, get_request_time(request),
-            origin=(request.latitude, request.longitude))}
+            origin=(request.latitude, request.longitude), user_id=user_id)}
 
     results = recommend_top(
         request.park,
@@ -807,3 +811,34 @@ def automatic_location(
         status_code=404,
         detail="Location is outside registered park areas."
     )
+from preferences import preference_catalog, read_preferences, write_preference
+
+@app.get('/preferences/{user_id}/{park}')
+def preferences_get(user_id: str, park: Literal['MK','AK','HS','EPCOT']):
+    return preference_catalog(park, read_preferences(user_id, park))
+
+class PreferenceChange(BaseModel):
+    activity_id: str
+    priority: Literal[0,1,2,3]
+
+@app.post('/preferences/{user_id}/{park}')
+def preferences_post(user_id: str, park: Literal['MK','AK','HS','EPCOT'], request: PreferenceChange):
+    try:
+        write_preference(user_id, park, request.activity_id, request.priority)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {'saved': True}
+
+@app.get('/explore/{park}')
+def explore_park(park: Literal['MK','AK','HS','EPCOT']):
+    from recommendation import find_wait_data
+    from walking_service import resolve_destination
+    waits = get_wait_times(park)
+    result = []
+    for item in preference_catalog(park, {}):
+        access = resolve_destination(park, item['name'])
+        data = find_wait_data(item['name'], waits) if item['type'] in ('ride','special') else None
+        result.append({**item, 'wait_time': data.get('wait_time') if data else None,
+            'availability': 'closed' if data and data.get('open') is False else 'open' if data and data.get('open') is True else 'unknown',
+            'map_access': {'latitude': access[0][0], 'longitude': access[0][1]} if access else None})
+    return result

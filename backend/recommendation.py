@@ -359,9 +359,14 @@ def build_recommendations(
     completed,
     current_time,
     origin=None,
-    include_closed=False
+    include_closed=False,
+    preferences=None
 ):
 
+    from preferences import apply_preferences
+    attractions_local, shows_local, characters_local, visa_local = [
+        apply_preferences(frame, park, preferences or {})
+        for frame in (attractions, shows, characters, visa_experiences)]
     now = get_current_time(current_time)
 
     waits = get_wait_times(park)
@@ -372,8 +377,8 @@ def build_recommendations(
     # ATTRACTIONS AND RIDES
     # ======================================
 
-    park_attractions = attractions[
-        attractions["park"] == park
+    park_attractions = attractions_local[
+        attractions_local["park"] == park
     ]
 
     for _, item in park_attractions.iterrows():
@@ -482,8 +487,8 @@ def build_recommendations(
     # SHOWS
     # ======================================
 
-    park_shows = shows[
-        shows["park"] == park
+    park_shows = shows_local[
+        shows_local["park"] == park
     ]
 
     for (name, show_area), sessions in park_shows.groupby(
@@ -572,10 +577,10 @@ def build_recommendations(
     # CHARACTERS
     # ======================================
 
-    park_characters = characters[
-        (characters["park"] == park)
+    park_characters = characters_local[
+        (characters_local["park"] == park)
         &
-        (characters["type"] == "character")
+        (characters_local["type"] == "character")
     ]
 
     for _, character in park_characters.iterrows():
@@ -646,8 +651,8 @@ def build_recommendations(
     # DISNEY VISA PHOTO EXPERIENCES
     # ======================================
 
-    park_visa = visa_experiences[
-        visa_experiences["park"] == park
+    park_visa = visa_local[
+        visa_local["park"] == park
     ]
 
     for _, visa in park_visa.iterrows():

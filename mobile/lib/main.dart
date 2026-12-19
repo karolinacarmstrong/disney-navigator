@@ -1,3 +1,5 @@
+import 'park_shell.dart';
+import 'park_flat_map.dart';
 import 'navigation_gps.dart';
 
 import 'package:flutter_map/flutter_map.dart';
@@ -24,18 +26,27 @@ void main() {
   runApp(const DisneyNavigatorApp());
 }
 
-class DisneyNavigatorApp extends StatelessWidget {
+class DisneyNavigatorApp extends StatefulWidget {
   const DisneyNavigatorApp({super.key});
 
+  @override
+  State<DisneyNavigatorApp> createState() => _DisneyNavigatorAppState();
+}
+
+class _DisneyNavigatorAppState extends State<DisneyNavigatorApp> {
+  ThemeMode mode = ThemeMode.system;
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Park Navigator',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.system,
+      themeMode: mode,
       theme: parkTheme(Brightness.light),
       darkTheme: parkTheme(Brightness.dark),
-      home: const NavigatorHome(),
+      home: NavigatorHome(
+        themeMode: mode,
+        onTheme: (value) => setState(() => mode = value),
+      ),
     );
   }
 }
@@ -62,7 +73,13 @@ ThemeData parkTheme(Brightness brightness) {
 }
 
 class NavigatorHome extends StatefulWidget {
-  const NavigatorHome({super.key});
+  const NavigatorHome({
+    super.key,
+    this.themeMode = ThemeMode.system,
+    this.onTheme,
+  });
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onTheme;
 
   @override
   State<NavigatorHome> createState() => _NavigatorHomeState();
@@ -168,6 +185,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
     'EPCOT_OUTPOST': 'Outpost',
   };
 
+  int _tab = 0;
   String selectedPark = 'AK';
   String selectedArea = 'Discovery Island';
 
@@ -720,7 +738,7 @@ class _NavigatorHomeState extends State<NavigatorHome>
       final endpoint = useGps ? 'recommendations/gps' : 'recommendations';
 
       final uri = Uri.parse('$apiUrl/$endpoint')
-          .replace(queryParameters: {'ranked': 'true'});
+          .replace(queryParameters: {'ranked': 'true', 'user_id': visitId});
 
       final response = await http
           .post(
@@ -1302,22 +1320,11 @@ class _NavigatorHomeState extends State<NavigatorHome>
       children: [
         SizedBox(
           height: 360,
-          child: FlutterMap(
-            key: ValueKey('recommendation_map_$selectedPark'),
-            options: MapOptions(
-              initialCenter: gps ?? center,
-              initialZoom: 16,
-              minZoom: 12,
-              maxZoom: 19,
-            ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.disney_navigator',
-                maxNativeZoom: 19,
-              ),
-              MarkerLayer(markers: markers),
-            ],
+          child: ParkFlatMap(
+            park: selectedPark,
+            center: gps ?? center,
+            gps: gps,
+            markers: markers,
           ),
         ),
         const Text(
@@ -1495,15 +1502,6 @@ class _NavigatorHomeState extends State<NavigatorHome>
         foregroundColor: Colors.white,
         actions: [
           IconButton(
-            tooltip: 'Open park map',
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) => NavigationMapPage(park: selectedPark),
-              ),
-            ),
-            icon: const Icon(Icons.map_outlined),
-          ),
-          IconButton(
             tooltip: 'Refresh recommendations',
             onPressed: loading || !visitReady ? null : loadRecommendations,
             icon: const Icon(Icons.refresh),
@@ -1511,351 +1509,440 @@ class _NavigatorHomeState extends State<NavigatorHome>
         ],
       ),
 
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 850),
-          child: ListView(
-            key: const PageStorageKey('park_recommendations'),
-            padding: const EdgeInsets.all(20),
-            children: [
-              const Text(
-                'Your park companion',
-                style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
-              ),
-
-              const SizedBox(height: 8),
-
-              const Text(
-                'Find the best thing to do next.',
-                style: TextStyle(fontSize: 15),
-              ),
-
-              const SizedBox(height: 20),
-
-              SwitchListTile(
-                title: const Text('Automatic location'),
-                subtitle: const Text('Use GPS to identify your park and area'),
-                value: automaticLocation,
-                onChanged: (value) {
-                  ++_locationVersion;
-                  ++_requestVersion;
-
-                  setState(() {
-                    automaticLocation = value;
-                    currentPosition = null;
-                    locationLoading = false;
-                    loading = false;
-                    recommendations = [];
-                    locationMessage = value
-                        ? 'Waiting for GPS location.'
-                        : 'Manual location selected.';
-                  });
-
-                  if (value) {
-                    updateAutomaticLocation();
-                  } else {
-                    saveManualLocation();
-                  }
-                },
-              ),
-
-              SizedBox(
-                height: 4,
-                child: locationLoading ? const LinearProgressIndicator() : null,
-              ),
-
-              if (locationMessage != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(locationMessage!),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.explore_outlined),
+            label: 'Today',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            label: 'Explore',
+          ),
+          NavigationDestination(icon: Icon(Icons.checklist), label: 'My Plan'),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            label: 'Settings',
+          ),
+        ],
+      ),
+      body: _tab == 1
+          ? ExplorePark(
+              key: ValueKey(selectedPark),
+              park: selectedPark,
+              api: apiUrl,
+              gps:
+                  automaticLocation &&
+                      currentPosition != null &&
+                      evaluatePosition(currentPosition!) == GpsQuality.precise
+                  ? LatLng(
+                      currentPosition!.latitude,
+                      currentPosition!.longitude,
+                    )
+                  : null,
+            )
+          : _tab == 2
+          ? PreferencesPage(
+              api: apiUrl,
+              user: visitId,
+              initialPark: selectedPark,
+              onSaved: loadRecommendations,
+            )
+          : _tab == 3
+          ? ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const Text('Appearance'),
+                for (final mode in ThemeMode.values)
+                  RadioListTile<ThemeMode>(
+                    title: Text(mode.name),
+                    value: mode,
+                    groupValue: widget.themeMode,
+                    onChanged: (v) {
+                      if (v != null) widget.onTheme?.call(v);
+                    },
+                  ),
+                ListTile(
+                  title: const Text('Location and progress'),
+                  subtitle: const Text('Manage in Today'),
+                  onTap: () => setState(() => _tab = 0),
                 ),
+              ],
+            )
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 850),
+                child: ListView(
+                  key: const PageStorageKey('park_recommendations'),
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    const Text(
+                      'Your park companion',
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
 
-              const SizedBox(height: 12),
+                    const SizedBox(height: 8),
 
-              OutlinedButton.icon(
-                onPressed: locationLoading || !visitReady
-                    ? null
-                    : automaticLocation
-                    ? () => updateAutomaticLocation(forceRefresh: true)
-                    : saveManualLocation,
-                icon: const Icon(Icons.my_location),
-                label: Text(
-                  automaticLocation
-                      ? 'Update my location'
-                      : 'Save manual location',
-                ),
-              ),
+                    const Text(
+                      'Find the best thing to do next.',
+                      style: TextStyle(fontSize: 15),
+                    ),
 
-              const SizedBox(height: 16),
+                    const SizedBox(height: 20),
 
-              ExpansionTile(
-                key: const PageStorageKey<String>('manual_location_expansion'),
-                title: const Text('Set location manually'),
-                leading: const Icon(Icons.edit_location_alt_outlined),
-                initiallyExpanded: false,
-                onExpansionChanged: (expanded) {
-                  setState(() {
-                    manualLocationExpanded = expanded;
-                  });
-                },
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
+                    SwitchListTile(
+                      title: const Text('Automatic location'),
+                      subtitle: const Text(
+                        'Use GPS to identify your park and area',
+                      ),
+                      value: automaticLocation,
+                      onChanged: (value) {
+                        ++_locationVersion;
+                        ++_requestVersion;
+
+                        setState(() {
+                          automaticLocation = value;
+                          currentPosition = null;
+                          locationLoading = false;
+                          loading = false;
+                          recommendations = [];
+                          locationMessage = value
+                              ? 'Waiting for GPS location.'
+                              : 'Manual location selected.';
+                        });
+
+                        if (value) {
+                          updateAutomaticLocation();
+                        } else {
+                          saveManualLocation();
+                        }
+                      },
+                    ),
+
+                    SizedBox(
+                      height: 4,
+                      child: locationLoading
+                          ? const LinearProgressIndicator()
+                          : null,
+                    ),
+
+                    if (locationMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(locationMessage!),
+                      ),
+
+                    const SizedBox(height: 12),
+
+                    OutlinedButton.icon(
+                      onPressed: locationLoading || !visitReady
+                          ? null
+                          : automaticLocation
+                          ? () => updateAutomaticLocation(forceRefresh: true)
+                          : saveManualLocation,
+                      icon: const Icon(Icons.my_location),
+                      label: Text(
+                        automaticLocation
+                            ? 'Update my location'
+                            : 'Save manual location',
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    ExpansionTile(
+                      key: const PageStorageKey<String>(
+                        'manual_location_expansion',
+                      ),
+                      title: const Text('Set location manually'),
+                      leading: const Icon(Icons.edit_location_alt_outlined),
+                      initiallyExpanded: false,
+                      onExpansionChanged: (expanded) {
+                        setState(() {
+                          manualLocationExpanded = expanded;
+                        });
+                      },
                       children: [
-                        DropdownButtonFormField<String>(
-                          key: ValueKey('park_$selectedPark'),
-                          initialValue: selectedPark,
-                          decoration: const InputDecoration(
-                            labelText: 'Select park',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: parkNames.entries
-                              .map(
-                                (entry) => DropdownMenuItem(
-                                  value: entry.key,
-                                  child: Text(entry.value),
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            children: [
+                              DropdownButtonFormField<String>(
+                                key: ValueKey('park_$selectedPark'),
+                                initialValue: selectedPark,
+                                decoration: const InputDecoration(
+                                  labelText: 'Select park',
+                                  border: OutlineInputBorder(),
                                 ),
-                              )
-                              .toList(),
-                          onChanged: (value) {
-                            if (value != null) {
-                              changePark(value);
-                            }
-                          },
-                        ),
+                                items: parkNames.entries
+                                    .map(
+                                      (entry) => DropdownMenuItem(
+                                        value: entry.key,
+                                        child: Text(entry.value),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    changePark(value);
+                                  }
+                                },
+                              ),
 
-                        const SizedBox(height: 16),
+                              const SizedBox(height: 16),
 
-                        DropdownButtonFormField<String>(
-                          key: ValueKey('${selectedPark}_$selectedArea'),
-                          initialValue: selectedArea,
-                          decoration: const InputDecoration(
-                            labelText: 'Current area',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: parkAreas[selectedPark]!
-                              .map(
-                                (area) => DropdownMenuItem(
-                                  value: area,
-                                  child: Text(area),
+                              DropdownButtonFormField<String>(
+                                key: ValueKey('${selectedPark}_$selectedArea'),
+                                initialValue: selectedArea,
+                                decoration: const InputDecoration(
+                                  labelText: 'Current area',
+                                  border: OutlineInputBorder(),
                                 ),
-                              )
-                              .toList(),
-                          onChanged: (value) {
-                            if (value != null) {
-                              changeArea(value);
-                            }
-                          },
+                                items: parkAreas[selectedPark]!
+                                    .map(
+                                      (area) => DropdownMenuItem(
+                                        value: area,
+                                        child: Text(area),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    changeArea(value);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
 
-              const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-              OutlinedButton.icon(
-                onPressed: visitReady && !locationLoading && !_directionsLoading
-                    ? browseDestinations
-                    : null,
-                icon: const Icon(Icons.search),
-                label: const Text('Browse all attractions / Nearby'),
-              ),
+                    OutlinedButton.icon(
+                      onPressed:
+                          visitReady && !locationLoading && !_directionsLoading
+                          ? browseDestinations
+                          : null,
+                      icon: const Icon(Icons.search),
+                      label: const Text('Browse all attractions / Nearby'),
+                    ),
 
-              SwitchListTile(
-                title: const Text('Nearby only'),
-                subtitle: const Text(
-                  'Restrict main list to 10 minutes; others remain below',
-                ),
-                value: nearbyOnly,
-                onChanged: (value) {
-                  setState(() {
-                    nearbyOnly = value;
-                  });
-
-                  loadRecommendations();
-                },
-              ),
-
-              const SizedBox(height: 12),
-
-              if (visitLoading) ...[
-                const LinearProgressIndicator(),
-                const SizedBox(height: 12),
-              ],
-
-              if (visitMessage != null) ...[
-                Card(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      visitMessage!,
-                      style: TextStyle(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSecondaryContainer,
+                    SwitchListTile(
+                      title: const Text('Nearby only'),
+                      subtitle: const Text(
+                        'Restrict main list to 10 minutes; others remain below',
                       ),
+                      value: nearbyOnly,
+                      onChanged: (value) {
+                        setState(() {
+                          nearbyOnly = value;
+                        });
+
+                        loadRecommendations();
+                      },
                     ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
 
-              FilledButton.icon(
-                onPressed: loading || !visitReady ? null : loadRecommendations,
-                icon: const Icon(Icons.auto_awesome),
-                label: const Text('Find best activities'),
-              ),
+                    const SizedBox(height: 12),
 
-              const SizedBox(height: 24),
-
-              SizedBox(
-                height: 4,
-                child: loading ? const LinearProgressIndicator() : null,
-              ),
-
-              if (errorMessage != null)
-                Card(
-                  color: Theme.of(context).colorScheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      errorMessage!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ),
-
-              if (visitReady &&
-                  (recommendations.isNotEmpty ||
-                      (!loading && errorMessage == null))) ...[
-                const Text(
-                  'Nearby recommendations',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                ),
-
-                const SizedBox(height: 16),
-
-                if (recommendations.isEmpty)
-                  const Text('No recommendations available right now.'),
-
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(
-                      value: false,
-                      label: Text('List'),
-                      icon: Icon(Icons.list),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text('Map'),
-                      icon: Icon(Icons.map),
-                    ),
-                  ],
-                  selected: {_showRecommendationMap},
-                  onSelectionChanged: (value) =>
-                      setState(() => _showRecommendationMap = value.first),
-                ),
-                const SizedBox(height: 12),
-                if (_showRecommendationMap) buildRecommendationMap(),
-                if (!_showRecommendationMap) ...[
-                  for (int i = 0; i < recommendations.length; i++)
-                    if (recommendations[i]['primary'] == true &&
-                        (!nearbyOnly ||
-                            (recommendations[i]['walking_minutes'] is num &&
-                                recommendations[i]['walking_minutes'] <= 10)))
-                      buildRecommendationCard(
-                        Map<String, dynamic>.from(recommendations[i]),
-                        i,
-                      ),
-                  ExpansionTile(
-                    key: PageStorageKey<String>('other_$selectedPark'),
-                    title: const Text('Other activities in this area'),
-                    initiallyExpanded: true,
-                    children: [
-                      for (int i = 0; i < recommendations.length; i++)
-                        if (recommendations[i]['current_area'] == true &&
-                            (recommendations[i]['primary'] != true ||
-                                (nearbyOnly &&
-                                    !(recommendations[i]['walking_minutes']
-                                            is num &&
-                                        recommendations[i]['walking_minutes'] <=
-                                            10))))
-                          buildRecommendationCard(
-                            Map<String, dynamic>.from(recommendations[i]),
-                            i,
-                          ),
+                    if (visitLoading) ...[
+                      const LinearProgressIndicator(),
+                      const SizedBox(height: 12),
                     ],
-                  ),
-                  ExpansionTile(
-                    key: PageStorageKey<String>('other_regions_$selectedPark'),
-                    title: const Text('Other regions — scores and queues'),
-                    children: [
-                      for (int i = 0; i < recommendations.length; i++)
-                        if (recommendations[i]['current_area'] != true &&
-                            (recommendations[i]['primary'] != true ||
-                                (nearbyOnly &&
-                                    !(recommendations[i]['walking_minutes']
-                                            is num &&
-                                        recommendations[i]['walking_minutes'] <=
-                                            10))))
-                          buildRecommendationCard(
-                            Map<String, dynamic>.from(recommendations[i]),
-                            i,
+
+                    if (visitMessage != null) ...[
+                      Card(
+                        color: Theme.of(context).colorScheme.secondaryContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            visitMessage!,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSecondaryContainer,
+                            ),
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                     ],
-                  ),
-                ],
-              ],
 
-              const SizedBox(height: 24),
-
-              ExpansionTile(
-                key: PageStorageKey<String>('completed_$selectedPark'),
-                title: Text(
-                  'Completed activities: ${completedForPark(selectedPark).length}',
-                ),
-                initiallyExpanded: false,
-                children: [
-                  if (completedForPark(selectedPark).isEmpty)
-                    const ListTile(title: Text('No completed activities')),
-                  for (final item in completedForPark(selectedPark))
-                    ListTile(
-                      leading: const Icon(
-                        Icons.check_circle,
-                        color: Colors.green,
-                      ),
-                      title: Text(item['name'].toString()),
-                      trailing: TextButton(
-                        onPressed: savingActivity || !visitReady
-                            ? null
-                            : () =>
-                                  undoActivity(item['activity_id'].toString()),
-                        child: const Text('Undo'),
-                      ),
-                    ),
-                  if (completedForPark(selectedPark).isNotEmpty)
-                    OutlinedButton(
-                      onPressed: savingActivity || !visitReady
+                    FilledButton.icon(
+                      onPressed: loading || !visitReady
                           ? null
-                          : () => resetPark(selectedPark),
-                      child: const Text('Reset park progress'),
+                          : loadRecommendations,
+                      icon: const Icon(Icons.auto_awesome),
+                      label: const Text('Find best activities'),
                     ),
-                ],
-              ),
-              if (unresolvedActivities.isNotEmpty)
-                Text(
-                  '${unresolvedActivities.length} legacy activities could not be assigned to a park.',
+
+                    const SizedBox(height: 24),
+
+                    SizedBox(
+                      height: 4,
+                      child: loading ? const LinearProgressIndicator() : null,
+                    ),
+
+                    if (errorMessage != null)
+                      Card(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            errorMessage!,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    if (visitReady &&
+                        (recommendations.isNotEmpty ||
+                            (!loading && errorMessage == null))) ...[
+                      const Text(
+                        'Nearby recommendations',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      if (recommendations.isEmpty)
+                        const Text('No recommendations available right now.'),
+
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            label: Text('List'),
+                            icon: Icon(Icons.list),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            label: Text('Map'),
+                            icon: Icon(Icons.map),
+                          ),
+                        ],
+                        selected: {_showRecommendationMap},
+                        onSelectionChanged: (value) => setState(
+                          () => _showRecommendationMap = value.first,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_showRecommendationMap) buildRecommendationMap(),
+                      if (!_showRecommendationMap) ...[
+                        for (int i = 0; i < recommendations.length; i++)
+                          if (recommendations[i]['primary'] == true &&
+                              (!nearbyOnly ||
+                                  (recommendations[i]['walking_minutes']
+                                          is num &&
+                                      recommendations[i]['walking_minutes'] <=
+                                          10)))
+                            buildRecommendationCard(
+                              Map<String, dynamic>.from(recommendations[i]),
+                              i,
+                            ),
+                        ExpansionTile(
+                          key: PageStorageKey<String>('other_$selectedPark'),
+                          title: const Text('Other activities in this area'),
+                          initiallyExpanded: true,
+                          children: [
+                            for (int i = 0; i < recommendations.length; i++)
+                              if (recommendations[i]['current_area'] == true &&
+                                  (recommendations[i]['primary'] != true ||
+                                      (nearbyOnly &&
+                                          !(recommendations[i]['walking_minutes']
+                                                  is num &&
+                                              recommendations[i]['walking_minutes'] <=
+                                                  10))))
+                                buildRecommendationCard(
+                                  Map<String, dynamic>.from(recommendations[i]),
+                                  i,
+                                ),
+                          ],
+                        ),
+                        ExpansionTile(
+                          key: PageStorageKey<String>(
+                            'other_regions_$selectedPark',
+                          ),
+                          title: const Text(
+                            'Other regions — scores and queues',
+                          ),
+                          children: [
+                            for (int i = 0; i < recommendations.length; i++)
+                              if (recommendations[i]['current_area'] != true &&
+                                  (recommendations[i]['primary'] != true ||
+                                      (nearbyOnly &&
+                                          !(recommendations[i]['walking_minutes']
+                                                  is num &&
+                                              recommendations[i]['walking_minutes'] <=
+                                                  10))))
+                                buildRecommendationCard(
+                                  Map<String, dynamic>.from(recommendations[i]),
+                                  i,
+                                ),
+                          ],
+                        ),
+                      ],
+                    ],
+
+                    const SizedBox(height: 24),
+
+                    ExpansionTile(
+                      key: PageStorageKey<String>('completed_$selectedPark'),
+                      title: Text(
+                        'Completed activities: ${completedForPark(selectedPark).length}',
+                      ),
+                      initiallyExpanded: false,
+                      children: [
+                        if (completedForPark(selectedPark).isEmpty)
+                          const ListTile(
+                            title: Text('No completed activities'),
+                          ),
+                        for (final item in completedForPark(selectedPark))
+                          ListTile(
+                            leading: const Icon(
+                              Icons.check_circle,
+                              color: Colors.green,
+                            ),
+                            title: Text(item['name'].toString()),
+                            trailing: TextButton(
+                              onPressed: savingActivity || !visitReady
+                                  ? null
+                                  : () => undoActivity(
+                                      item['activity_id'].toString(),
+                                    ),
+                              child: const Text('Undo'),
+                            ),
+                          ),
+                        if (completedForPark(selectedPark).isNotEmpty)
+                          OutlinedButton(
+                            onPressed: savingActivity || !visitReady
+                                ? null
+                                : () => resetPark(selectedPark),
+                            child: const Text('Reset park progress'),
+                          ),
+                      ],
+                    ),
+                    if (unresolvedActivities.isNotEmpty)
+                      Text(
+                        '${unresolvedActivities.length} legacy activities could not be assigned to a park.',
+                      ),
+                  ],
                 ),
-            ],
-          ),
-        ),
-      ),
+              ),
+            ),
     );
   }
 }

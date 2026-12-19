@@ -39,6 +39,7 @@ dependencies:
   geolocator: ^14.2.0
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  maplibre_gl: ^0.28.1
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +62,12 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/maps/mk_preview.geojson
+    - assets/maps/MK_flat.geojson
+    - assets/maps/AK_flat.geojson
+    - assets/maps/HS_flat.geojson
+    - assets/maps/EPCOT_flat.geojson
 
   # To add assets to your application, add an assets section, like this:
   # assets:
